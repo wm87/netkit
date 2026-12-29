@@ -15,10 +15,10 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
@@ -41,10 +41,10 @@ jobs:
           --health-cmd "pg_isready -U postgres -d netkit_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
@@ -57,7 +57,16 @@ jobs:
         run: npm run team:test
         env:
           NETKIT_TEST_OWNER: postgres://postgres:ci-ephemeral@127.0.0.1:5432/netkit_test
-      - uses: actions/upload-artifact@v4
+      - name: Stage tested browser files
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: demo-${{ github.sha }}
+          path: .demo/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: netkit-${{ github.sha }}
           path: |
@@ -69,3 +78,78 @@ jobs:
             docs/
             Dockerfile
           retention-days: 14
+  publish:
+    name: Publish live demo
+    needs: [platform, verify]
+    if: github.repository == 'wm87/netkit' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: live-demo
+      url: https://wm87.github.io/netkit-demo/
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: demo-${{ github.sha }}
+          path: site
+      - name: Check public file set and stamp release
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          root = Path('site')
+          files = {'.nojekyll','index.html','font-licenses.txt','icon192.png','icon512.png',
+                   'mask512.png','logo.svg','manifest.webmanifest','sw.js'}
+          if {p.name for p in root.iterdir()} != files | {'assets'}:
+              raise SystemExit('Unexpected demo contents')
+          for p in root.rglob('*'):
+              if p.is_symlink() or (p != root/'assets' and not p.is_file()):
+                  raise SystemExit('Invalid artifact entry')
+          for asset in (root/'assets').iterdir():
+              if not re.fullmatch(r'[A-Za-z0-9._-]+\.(js|css|woff2|ttf)',asset.name):
+                  raise SystemExit('Unexpected asset')
+          if '/netkit-demo/assets/' not in (root/'index.html').read_text():
+              raise SystemExit('Wrong build target')
+          (root/'release.json').write_text(json.dumps({'commit':os.environ['GITHUB_SHA']}))
+          PY
+      - name: Publish only the validated artifact to wm87/netkit-demo
+        env:
+          DEMO_KEY: ${{ secrets.DEMO_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$DEMO_KEY"
+          keydir="$(mktemp -d)"
+          trap 'rm -f "$keydir/key" "$keydir/known_hosts"; rmdir "$keydir"' EXIT
+          printf '%s\n' "$DEMO_KEY" > "$keydir/key"
+          unset DEMO_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$keydir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $keydir/key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$keydir/known_hosts"
+          git clone --depth=1 --branch=main git@github.com:wm87/netkit-demo.git public-demo
+          git -C public-demo config user.name wm87
+          git -C public-demo config user.email 56095098+wm87@users.noreply.github.com
+          git -C public-demo rm -qr --ignore-unmatch -- assets
+          git -C public-demo rm -q --ignore-unmatch -- index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json
+          cp -R site/. public-demo/
+          git -C public-demo add -- assets index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json
+          if ! git -C public-demo diff --cached --quiet; then
+            test "$(gh api repos/wm87/netkit/commits/main --jq .sha)" = "$GITHUB_SHA"
+            git -C public-demo commit -m "Deploy NetKit ${GITHUB_SHA:0:12}"
+            git -C public-demo push origin HEAD:main
+          fi
+      - name: Verify the exact release on GitHub Pages
+        run: |
+          set -euo pipefail
+          for attempt in {1..40}; do
+            if curl -fsS --max-time 10 "https://wm87.github.io/netkit-demo/release.json?run=$GITHUB_RUN_ID-$attempt" | cmp -s site/release.json - &&
+               curl -fsS --max-time 10 "https://wm87.github.io/netkit-demo/?run=$GITHUB_RUN_ID-$attempt" | cmp -s site/index.html -; then
+              echo "Published [NetKit](https://wm87.github.io/netkit-demo/) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "::error::GitHub Pages did not serve the expected release"
+          exit 1

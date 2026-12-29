@@ -36,7 +36,7 @@ Die [öffentliche Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 We
 
 ## Schnellstart
 
-Voraussetzungen sind Git, Node.js 24 oder 26 und npm. Für die automatische Team-Einrichtung wird Docker mit Linux-Containern benötigt. Unter Windows bei gesperrten PowerShell-Skripten `npm.cmd` verwenden. Der Quellcode ist privat und erfordert Leserechte auf das Repository.
+Voraussetzungen sind Git, Node.js 24 oder 26 und npm. Für die automatische Team-Einrichtung wird Docker mit Linux-Containern benötigt. Unter Windows bei gesperrten PowerShell-Skripten `npm.cmd` verwenden. Der [Quellcode mit Git-Historie](https://github.com/wm87/netkit) ist öffentlich zugänglich.
 
 ```sh
 git clone https://github.com/wm87/netkit.git
@@ -212,12 +212,23 @@ Der CI-Server endet mit dem Job. Für den Dauerbetrieb installiert der manuelle 
 
 ### Veröffentlichung der Demo
 
-GitHub Pages liefert die [Demo](https://wm87.github.io/netkit-demo/) aus dem [öffentlichen Verteilungsrepository](https://github.com/wm87/netkit-demo) aus. Das private Projekt und sein Backend bleiben getrennt. Der Linux-Job baut und prüft die Demo bei jeder Änderung. Die öffentliche Freigabe ist ein eigener Schritt.
+Bei jedem Push auf `main` prüft [NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml) die neue Version. Wenn die Jobs für Linux, Windows und macOS erfolgreich sind, veröffentlicht der Job **Publish live demo** den getesteten Browser-Build auf [GitHub Pages](https://wm87.github.io/netkit-demo/). Pull Requests und andere Branches starten keine Veröffentlichung.
 
-1. `npm run build:demo` erzeugt die statischen Dateien in `.demo/` für den URL-Pfad `/netkit-demo/`.
-2. `node scripts/demo.js` prüft Beispieldaten, einen VLAN-Wechsel, Zurücksetzen nach Neuladen und den PDF-Export ohne Netzverbindung.
-3. Nur die geprüften statischen Dateien einschließlich `.nojekyll` im Demo-Repository aktualisieren. Keine Umgebungsdateien, Quellkarten, Servermodule oder Sicherungen veröffentlichen.
-4. Nach dem Pages-Build mit der Umgebungsvariablen `DEMO_URL=https://wm87.github.io/netkit-demo/` denselben Test gegen die veröffentlichte Seite ausführen.
+```mermaid
+flowchart LR
+    Push["Push auf main"] --> CI["Tests und Build"]
+    CI -->|Erfolg| Check["Demo-Artefakt prüfen"]
+    Check --> Repo["wm87/netkit-demo"]
+    Repo --> Pages["GitHub Pages"]
+    Pages --> Verify["Commit und Startseite prüfen"]
+```
+
+Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statischen Dateien. Das [Demo-Repository](https://github.com/wm87/netkit-demo) behält seine eigene README und Vorschau. Die geschützte Umgebung `live-demo` gibt den Deploy-Key nur für `main` frei. Der Workflow vergleicht den ausgelieferten [Versionsnachweis](https://wm87.github.io/netkit-demo/release.json) und die Startseite mit dem getesteten Build. Bei mehreren schnellen Pushes hat der jüngste Stand Vorrang.
+
+- **Lokal testen** – `npm run build:demo` erzeugt `.demo/`. Anschließend prüft `node scripts/demo.js` DHCP, VLAN, das Zurücksetzen nach einem Neuladen und den PDF-Export im Offlinebetrieb.
+- **Veröffentlichung wiederholen** – Unter Actions → NetKit CI → Run workflow den Branch `main` auswählen. Ein bereits veröffentlichter identischer Stand benötigt keinen zusätzlichen Commit.
+- **Zurückrollen** – Die fehlerhafte Änderung in einem neuen Commit auf `main` rückgängig machen. Damit durchläuft auch die Korrektur alle Prüfungen.
+- **Teamserver** – Die Veröffentlichung der Demo ändert keine Server, Datenbanken oder Zugangsdaten. Das Team-Deployment bleibt ein getrennter, manueller Workflow.
 
 ## Entwicklung und Qualität
 
