@@ -152,7 +152,17 @@ export async function build() {
       )
     ).rows[0];
     if (!user) fail(401);
-    if (right && !user.rights.includes(right)) fail(403);
+    if (right && !user.rights.includes(right)) {
+      if (!client)
+        await transaction(db, (c) =>
+          audit(c, user.id, "access.denied", {
+            method: req.method,
+            route: req.routeOptions.url,
+            right,
+          }),
+        );
+      fail(403);
+    }
     return user;
   }
   app.get("/api/session", async (req) => ({
@@ -280,7 +290,13 @@ export async function build() {
   });
   app.get("/api/plan", async (req) => {
     await authorized(req, "read");
-    return (await db.query("SELECT revision,plan FROM nk.inventory")).rows[0];
+    const { known } = z.object({ known: z.uuid().optional() }).parse(req.query);
+    return (
+      await db.query(
+        "SELECT revision,CASE WHEN revision IS DISTINCT FROM $1::uuid THEN plan END AS plan FROM nk.inventory",
+        [known ?? null],
+      )
+    ).rows[0];
   });
   app.put("/api/plan", async (req) => {
     await authorized(req, "write");
@@ -473,7 +489,10 @@ export async function build() {
       "X-Accel-Buffering": "no",
       Connection: "keep-alive",
     });
-    const refresh = () => res.raw.write("data: refresh\n\n");
+    const refresh = () => {
+      if (!res.raw.writableEnded && !res.raw.writableNeedDrain)
+        res.raw.write("data: refresh\n\n");
+    };
     streams.add(refresh);
     refresh();
     const timer = setInterval(async () => {
@@ -496,9 +515,18 @@ export async function build() {
     try {
       const c = await db.connect();
       const receive = () => streams.forEach((f) => f());
-      function retry() {
+      let released = false;
+      function release() {
+        if (released) return;
+        released = true;
+        app.server.off("close", release);
         c.off("notification", receive);
+        c.off("error", retry);
         c.release(true);
+      }
+      function retry() {
+        if (released) return;
+        release();
         if (!closing) setTimeout(listen, 2500).unref();
       }
       c.once("error", retry);
@@ -509,9 +537,8 @@ export async function build() {
         retry();
         return;
       }
-      app.server.once("close", () => {
-        if (c.listeners("error").includes(retry)) c.release(true);
-      });
+      if (closing) release();
+      else if (!released) app.server.once("close", release);
     } catch {
       if (!closing) setTimeout(listen, 2500).unref();
     }

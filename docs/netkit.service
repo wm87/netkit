@@ -1,0 +1,22 @@
+[Unit]
+Description=NetKit Team
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netkit
+Group=netkit
+WorkingDirectory=/opt/netkit
+EnvironmentFile=/etc/netkit/team.env
+ExecStart=/usr/bin/node server/start.ts
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

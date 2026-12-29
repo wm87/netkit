@@ -135,6 +135,7 @@ export async function verify(db: DB) {
         throw Error("Invalid ledger at " + seq);
       previous = row.signature;
     }
+    if (!seq) throw Error("Empty ledger");
     if (rows.length < 250) return { seq: String(seq), signature: previous };
   }
 }

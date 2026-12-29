@@ -64,5 +64,6 @@ jobs:
             src/
             package*.json
             README.md
+            docs/
             Dockerfile
           retention-days: 14

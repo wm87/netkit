@@ -48,12 +48,20 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
     if (team) {
       if (paused || !readable) return;
       let counter = 0;
+      let known = "";
       function sync() {
         const n = ++counter;
-        api<Snapshot>("plan")
+        api<{ revision: string; plan: Plan | null }>(
+          "plan" + (known ? "?known=" + known : ""),
+        )
           .then((value) => {
-            if (alive && n === counter)
-              set((old) => (old?.revision === value.revision ? old : value));
+            const { revision, plan } = value;
+            if (alive && n === counter && plan) {
+              known = revision;
+              set((old) =>
+                old?.revision === revision ? old : { revision, plan },
+              );
+            }
           })
           .catch((e) => {
             if (alive) warn((e as Error).message);

@@ -8,6 +8,7 @@ import { migrate } from "./migrate.ts";
 import { database, token, verify, required } from "./db.ts";
 import { mapGroups } from "./auth.ts";
 import { createServer } from "node:net";
+import { identityCheck } from "./identity-test.ts";
 test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit", async () => {
   const ci = process.env.NETKIT_TEST_OWNER;
   let admin: string;
@@ -32,6 +33,10 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     admin = await readFile(path + "admin", "utf8");
   }
   delete process.env.AUDIT_BUCKET;
+  delete process.env.OIDC_ISSUER;
+  delete process.env.AD_URL;
+  delete process.env.AD_CA;
+  delete process.env.LOCAL_LOGIN;
   process.env.OIDC_GROUPS = JSON.stringify({
     network: "editor",
     support: "viewer",
@@ -81,6 +86,11 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     assert.equal((await request(a, "GET", "plan")).status(), 401);
     await login(a, "admin", admin);
     const before = await (await request(a, "GET", "plan")).json();
+    assert.equal(
+      (await (await request(a, "GET", "plan?known=" + before.revision)).json())
+        .plan,
+      null,
+    );
     const created = await request(a, "POST", "users", {
       name,
       access: "viewer",
@@ -101,7 +111,8 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     await a.locator("[name=cidr]").fill("10.0.0.0/24");
     await a.getByText("Speichern", { exact: true }).click();
     await b
-      .getByText(name + " · LAN", { exact: true })
+      .locator(".directory button")
+      .filter({ hasText: name + " · LAN" })
       .first()
       .waitFor({ timeout: 6000 });
     assert.equal((await request(a, "PUT", "plan", before)).status(), 409);
@@ -124,6 +135,7 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     });
     assert.equal((await request(a, "POST", "logout", {})).status(), 200);
     assert.equal((await request(a, "GET", "plan")).status(), 401);
+    await identityCheck(db);
   } finally {
     await browser.close();
     await app.close();

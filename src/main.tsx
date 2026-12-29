@@ -889,9 +889,10 @@ function App() {
                       </p>
                       <p>
                         Calculate saves up to 30 entries until reload. Exports
-                        use the last valid results. IPAM, VLAN and DHCP share a
-                        persistent local inventory. Back it up before clearing
-                        browser data.
+                        use the last valid results.{" "}
+                        {team
+                          ? "The team inventory is stored in PostgreSQL."
+                          : "IPAM, VLAN and DHCP share a persistent local inventory. Back it up before clearing browser data."}
                       </p>
                       <p>
                         Host counts are theoretical. Special address ranges and
@@ -902,8 +903,9 @@ function App() {
                   ) : (
                     <>
                       <p>
-                        IPAM, VLAN und DHCP teilen einen dauerhaften lokalen
-                        Bestand. Vor dem Löschen von Browserdaten sichern.
+                        {team
+                          ? "IPAM, VLAN und DHCP nutzen den gemeinsamen PostgreSQL-Bestand."
+                          : "IPAM, VLAN und DHCP teilen einen dauerhaften lokalen Bestand. Vor dem Löschen von Browserdaten sichern."}
                       </p>
                       <p>
                         Füge eine Adresse mit optionalem Präfix ein, etwa
