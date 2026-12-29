@@ -1,0 +1,33 @@
+name: netkit-sandbox
+services:
+  demo:
+    image: netkit-team-demo:${NETKIT_DEMO_RELEASE:-local}
+    build:
+      context: .
+      target: team-demo
+    environment:
+      PUBLIC_ORIGIN: ${NETKIT_DEMO_ORIGIN:-http://127.0.0.1:4191}
+      RESET_SECONDS: ${NETKIT_DEMO_RESET:-1800}
+      DEMO_RELEASE: ${NETKIT_DEMO_RELEASE:-local}
+    ports:
+      - "127.0.0.1:4191:4191"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=384m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 1.5
+    pids_limit: 128
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('node:http').get('http://127.0.0.1:4191/health',{headers:{host:new URL(process.env.PUBLIC_ORIGIN).host}},res=>process.exit(res.statusCode===200?0:1))"
+      interval: 10s
+      timeout: 4s
+      start_period: 15s
+      retries: 3

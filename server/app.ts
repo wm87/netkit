@@ -22,6 +22,7 @@ import {
 import { directory, loginUrl, callback, role, type Identity } from "./auth.ts";
 import { validate, type Plan } from "../src/plan.ts";
 import { archive } from "./archive.ts";
+import { demoAccounts } from "../src/demo-accounts.ts";
 class Failure extends Error {
   statusCode: number;
   constructor(code: number) {
@@ -45,7 +46,17 @@ const userQuery =
   columns +
   " FROM nk.sessions s JOIN nk.accounts a ON a.id=s.account JOIN nk.permissions p ON p.role=a.role WHERE s.token=$1 AND s.expires>now() AND NOT a.disabled";
 const notify = "SELECT pg_notify('netkit_update',$1)";
-export async function build() {
+export async function build(sandbox?: { resetAt: number; release: string }) {
+  if (
+    sandbox &&
+    (process.env.AD_URL ||
+      process.env.OIDC_ISSUER ||
+      process.env.AUDIT_BUCKET ||
+      !/^postgres:\/\/netkit_runtime:[\w-]+@127\.0\.0\.1:5432\/demo_[0-9a-f]{24}$/.test(
+        required("DATABASE_URL"),
+      ))
+  )
+    throw Error("Demo requires an isolated disposable database");
   const origin = required("PUBLIC_ORIGIN"),
     secure = origin.startsWith("https:");
   if (
@@ -60,7 +71,13 @@ export async function build() {
     httpOnly: true,
     sameSite: "lax" as const,
   };
-  const sid = secure ? "__Host-nk" : "nk",
+  const sid = sandbox
+      ? secure
+        ? "__Host-nk-demo"
+        : "nk-demo"
+      : secure
+        ? "__Host-nk"
+        : "nk",
     flow = sid + "flow";
   const methods = {
     local: process.env.LOCAL_LOGIN !== "off",
@@ -69,7 +86,7 @@ export async function build() {
   };
   const db = database(),
     app = Fastify({
-      bodyLimit: 20_000_000,
+      bodyLimit: sandbox ? 128_000 : 20_000_000,
       requestTimeout: 30000,
       trustProxy: process.env.TRUSTED_PROXY || false,
     });
@@ -86,11 +103,14 @@ export async function build() {
     },
     referrerPolicy: { policy: "no-referrer" },
   });
-  await app.register(rate, { max: 240, timeWindow: 60000 });
+  await app.register(rate, { max: sandbox ? 600 : 240, timeWindow: 60000 });
   const loginLimit = { config: { rateLimit: { max: 12, timeWindow: 60000 } } };
   const index = (await readFile("dist/index.html", "utf8")).replace(
     "<head>",
-    '<head><meta name="netkit-team" content="1">',
+    '<head><meta name="netkit-team" content="1">' +
+      (sandbox
+        ? '<meta name="team-demo" content="' + sandbox.resetAt + '">'
+        : ""),
   );
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
     const code = err instanceof z.ZodError ? 400 : (err.statusCode ?? 500);
@@ -98,6 +118,7 @@ export async function build() {
     reply.code(code).send({ error: code });
   });
   app.addHook("onRequest", async (req, reply) => {
+    if (sandbox && Date.now() >= sandbox.resetAt) fail(503);
     if (req.headers.host !== new URL(origin).host) fail(403);
     if (req.url.startsWith("/api/"))
       reply.header("Cache-Control", "private, no-store");
@@ -139,7 +160,7 @@ export async function build() {
     app.get("/" + file, async (_, res) => res.sendFile(file));
   app.get("/health", async () => {
     await db.query("SELECT revision FROM nk.inventory");
-    return { ready: true };
+    return { ready: true, sandbox };
   });
   const hash = (req: FastifyRequest) => digest(req.cookies[sid] || "");
   async function authorized(
@@ -169,6 +190,7 @@ export async function build() {
   }
   app.get("/api/session", async (req) => ({
     methods,
+    sandbox,
     user: (await db.query(userQuery, [hash(req)])).rows[0] ?? null,
   }));
   async function login(
@@ -361,6 +383,14 @@ export async function build() {
       encoded = await derive(password);
     return transaction(db, async (c) => {
       const actor = await authorized(req, "manage", c);
+      if (sandbox) {
+        await c.query("SELECT pg_advisory_xact_lock(71602003)");
+        if (
+          (await c.query("SELECT count(*)::int AS total FROM nk.accounts"))
+            .rows[0].total >= 24
+        )
+          fail(429);
+      }
       const user = (
         await c.query(
           "INSERT INTO nk.accounts(provider,subject,label,role,password) VALUES('local',$1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",
@@ -389,6 +419,16 @@ export async function build() {
       await c.query("SELECT pg_advisory_xact_lock(71602003)");
       const actor = await authorized(req, "manage", c);
       if (data.id === actor.id) fail(403);
+      if (
+        sandbox &&
+        (
+          await c.query(
+            "SELECT 1 FROM nk.accounts WHERE id=$1 AND subject=ANY($2::text[])",
+            [data.id, demoAccounts],
+          )
+        ).rowCount
+      )
+        fail(403);
       const { rowCount } = await c.query(
         "UPDATE nk.accounts SET role=$1,disabled=$2,managed=$3 WHERE id=$4",
         [data.access, data.disabled, data.managed, data.id],
@@ -426,6 +466,7 @@ export async function build() {
   });
   app.post("/api/password", loginLimit, async (req) => {
     const actor = await authorized(req, "");
+    if (sandbox && demoAccounts.some((name) => name === actor.label)) fail(403);
     if (actor.provider !== "local") fail(403);
     const { current, password } = z
       .object({

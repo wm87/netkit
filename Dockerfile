@@ -7,7 +7,7 @@ COPY public ./public
 COPY server ./server
 COPY index.html offline.js worker.js tsconfig.json vite.config.js LICENSE ./
 RUN npm run team:types && npm run build
-FROM node:24-alpine
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=4180 NETKIT_BIND=0.0.0.0
 COPY package.json package-lock.json ./
@@ -15,7 +15,18 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY LICENSE ./
 COPY server ./server
-COPY src/net.ts src/plan.ts src/language.ts ./src/
+COPY src/net.ts src/plan.ts src/language.ts src/demo-accounts.ts src/example.ts ./src/
 USER node
 EXPOSE 4180
 CMD ["node","server/start.ts"]
+
+FROM postgres:18-alpine AS team-demo
+COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=runtime /app /app
+WORKDIR /app
+USER postgres
+ENV NODE_ENV=production
+EXPOSE 4191
+ENTRYPOINT ["node","server/sandbox.ts"]
+
+FROM runtime AS production

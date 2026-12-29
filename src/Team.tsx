@@ -16,6 +16,45 @@ import {
   ScrollText,
 } from "lucide-react";
 import { t } from "./language";
+import { demoAccounts, demoPassword } from "./demo-accounts";
+const resetTime = Number(
+  document.querySelector<HTMLMetaElement>('meta[name="team-demo"]')?.content,
+);
+export const sandbox = Number.isFinite(resetTime);
+const fixed = (name: string) =>
+  sandbox && demoAccounts.some((account) => account === name);
+export function Reset() {
+  const [remaining, tick] = useState(() =>
+    Math.max(0, Math.ceil((resetTime - Date.now()) / 1000)),
+  );
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((resetTime - Date.now()) / 1000));
+      tick(left);
+      if (!left)
+        void fetch("/api/session", { cache: "no-store" })
+          .then(async (response) => {
+            if (
+              response.ok &&
+              (await response.json()).sandbox?.resetAt > resetTime
+            )
+              window.location.replace("/");
+          })
+          .catch(() => {});
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span className="reset-clock">
+      {remaining
+        ? "Reset " +
+          Math.floor(remaining / 60) +
+          ":" +
+          String(remaining % 60).padStart(2, "0")
+        : t("Neustart …", "Restarting …")}
+    </span>
+  );
+}
 export const demo = import.meta.env.MODE === "demo";
 export const team = !demo && !!document.querySelector("meta[name=netkit-team]");
 type User = {
@@ -72,7 +111,8 @@ export async function api<T>(
   return res.json();
 }
 export function TeamGate({ children }: { children: ReactNode }) {
-  const [session, set] = useState<Session>(),
+  const [manual, showManual] = useState(false),
+    [session, set] = useState<Session>(),
     [error, warn] = useState(""),
     [online, status] = useState(false);
   useEffect(() => {
@@ -97,7 +137,9 @@ export function TeamGate({ children }: { children: ReactNode }) {
       status(true);
       window.dispatchEvent(new Event("inventory-change"));
     };
-    stream.addEventListener("expired", () => window.location.replace("/"));
+    stream.addEventListener("expired", () => {
+      if (!sandbox || Date.now() < resetTime) window.location.replace("/");
+    });
     stream.onerror = () => {
       status(false);
       void api<Session>("session")
@@ -128,56 +170,133 @@ export function TeamGate({ children }: { children: ReactNode }) {
       <section>
         <div className="logo">
           <Layers />
-          NetKit <small>Team</small>
+          NetKit <small>{sandbox ? "Team-Demo" : "Team"}</small>
         </div>
-        <h1>{t("Anmelden", "Sign in")}</h1>
+        <h1>
+          {sandbox
+            ? t("Rolle auswählen", "Choose a role")
+            : t("Anmelden", "Sign in")}
+        </h1>
         {session && (
           <>
             {session.methods.oidc && <a href="/api/oidc">Single Sign-On</a>}
-            {(session.methods.local || session.methods.ad) && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  try {
-                    await api(
-                      "login",
-                      "POST",
-                      Object.fromEntries(new FormData(e.currentTarget)),
-                    );
-                    set(await api<Session>("session"));
-                    warn("");
-                  } catch (e) {
-                    warn((e as Error).message);
-                  }
-                }}
-              >
-                <label>
-                  {t("Anmeldeverfahren", "Method")}
-                  <select name="provider">
-                    {session.methods.ad && (
-                      <option value="ad">Active Directory</option>
-                    )}
-                    {session.methods.local && (
-                      <option value="local">NetKit</option>
-                    )}
-                  </select>
-                </label>
-                <label>
-                  {t("Benutzername", "Username")}
-                  <input name="name" autoComplete="username" required />
-                </label>
-                <label>
-                  {t("Passwort", "Password")}
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-                <button className="primary">{t("Anmelden", "Sign in")}</button>
-              </form>
+            {sandbox && (
+              <div className="demo-access">
+                <p>
+                  {t(
+                    "Alle teilen denselben Testbestand. Bitte nur fiktive Daten eingeben.",
+                    "Everyone shares the sample data. Enter fictional information only.",
+                  )}
+                </p>
+                <div className="demo-cards">
+                  {demoAccounts.map((role, i) => (
+                    <button
+                      key={role}
+                      onClick={async () => {
+                        try {
+                          await api("login", "POST", {
+                            provider: "local",
+                            name: role,
+                            password: demoPassword,
+                          });
+                          set(await api<Session>("session"));
+                          warn("");
+                        } catch (e) {
+                          warn((e as Error).message);
+                        }
+                      }}
+                    >
+                      <b>{role}</b>
+                      <span>
+                        {t(
+                          [
+                            "Bestand lesen",
+                            "Netze bearbeiten",
+                            "Audit prüfen",
+                            "Team verwalten",
+                          ][i],
+                          [
+                            "Read inventory",
+                            "Edit networks",
+                            "Review audit",
+                            "Manage team",
+                          ][i],
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <Reset />
+                <p>
+                  {t(
+                    "Beim Reset werden Änderungen, Konten, Sitzungen und Audit neu initialisiert.",
+                    "Reset restores the original inventory, users, sessions and audit.",
+                  )}
+                </p>
+                <details>
+                  <summary>{t("Testzugänge", "Demo credentials")}</summary>
+                  <p>
+                    {t(
+                      "Benutzername = Rollenname. Passwort für alle Rollen",
+                      "Username = role. Shared password",
+                    )}{" "}
+                    <code>{demoPassword}</code>
+                  </p>
+                </details>
+              </div>
             )}
+            {sandbox && (
+              <button type="button" onClick={() => showManual(!manual)}>
+                {t("Anderes Konto", "Other account")}
+              </button>
+            )}
+            {(!sandbox || manual) &&
+              (session.methods.local || session.methods.ad) && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await api(
+                        "login",
+                        "POST",
+                        Object.fromEntries(new FormData(e.currentTarget)),
+                      );
+                      set(await api<Session>("session"));
+                      warn("");
+                    } catch (e) {
+                      warn((e as Error).message);
+                    }
+                  }}
+                >
+                  <label>
+                    {t("Anmeldeverfahren", "Method")}
+                    <select name="provider">
+                      {session.methods.ad && (
+                        <option value="ad">Active Directory</option>
+                      )}
+                      {session.methods.local && (
+                        <option value="local">NetKit</option>
+                      )}
+                    </select>
+                  </label>
+                  <label>
+                    {t("Benutzername", "Username")}
+                    <input name="name" autoComplete="username" required />
+                  </label>
+                  <label>
+                    {t("Passwort", "Password")}
+                    <input
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                    />
+                  </label>
+                  <button className="primary">
+                    {t("Anmelden", "Sign in")}
+                  </button>
+                </form>
+              )}
           </>
         )}
         {error && <p role="alert">{error}</p>}
@@ -268,7 +387,7 @@ export function Account() {
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
-        {user.provider === "local" && (
+        {user.provider === "local" && !fixed(user.label) && (
           <details>
             <summary>
               <KeyRound />
@@ -369,11 +488,11 @@ export function Account() {
                   aria-label={u.label}
                   defaultValue={u.role}
                   name="access"
-                  disabled={u.id === user.id}
+                  disabled={u.id === user.id || fixed(u.label)}
                 >
                   <Roles />
                 </select>
-                {u.id !== user.id && (
+                {u.id !== user.id && !fixed(u.label) && (
                   <>
                     <label>
                       <input

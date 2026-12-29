@@ -79,6 +79,9 @@ jobs:
             vite.config.js
             docs/
             Dockerfile
+            compose.demo.yml
+            scripts/install-team-demo.sh
+            scripts/team-demo.js
           retention-days: 14
   publish:
     name: Publish live demo
@@ -156,3 +159,66 @@ jobs:
           done
           echo "::error::GitHub Pages did not serve the expected release"
           exit 1
+  team-demo-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NETKIT_DEMO_RELEASE: ${{ github.sha }}
+      NETKIT_DEMO_RESET: "45"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: bash -n scripts/install-team-demo.sh
+      - run: docker compose -f compose.demo.yml up --build --wait --wait-timeout 90
+      - run: node scripts/team-demo.js
+      - if: failure()
+        run: docker compose -f compose.demo.yml logs --tail 40
+      - if: always()
+        run: docker compose -f compose.demo.yml down
+      - if: &stageTeam github.repository == 'wm87/netkit' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TEAM_DEMO_ENABLED == 'true'
+        run: docker save "netkit-team-demo:$GITHUB_SHA" | gzip -1 > team-demo.tar.gz
+      - if: *stageTeam
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: team-demo-${{ github.sha }}
+          path: team-demo.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+  deploy-team-demo:
+    if: *stageTeam
+    needs: [platform, verify, team-demo-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: team-demo
+    concurrency:
+      group: team-demo-server
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: team-demo-${{ github.sha }}
+      - name: Send tested image to dedicated demo server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.TEAM_DEMO_HOST }}
+          KEY: ${{ secrets.TEAM_DEMO_SSH_KEY }}
+          PIN: ${{ secrets.TEAM_DEMO_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]]
+          test "$(gh api repos/wm87/netkit/commits/main --jq .sha)" = "$GITHUB_SHA"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$KEY" > "$dir/key"
+          printf '%s\n' "$PIN" > "$dir/hosts"
+          unset KEY PIN
+          ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" "netkit@$HOST" "$GITHUB_SHA" < team-demo.tar.gz
+          curl --fail --silent --show-error --max-time 15 "https://$HOST/health?release=$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" '.ready and .sandbox.release == $sha'

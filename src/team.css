@@ -1,3 +1,64 @@
+.reset-clock {
+  font:
+    13px Jet,
+    monospace;
+  color: var(--green);
+  background: var(--ice);
+  padding: 7px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  display: inline-block;
+}
+header .reset-clock {
+  display: inline-block;
+  margin-left: auto;
+}
+header .reset-clock + .local {
+  margin-left: 0;
+}
+.demo-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0;
+}
+.demo-cards button {
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 16px 10px;
+}
+.demo-cards b {
+  font-size: 16px;
+  color: var(--brand);
+  text-transform: capitalize;
+}
+.demo-cards span {
+  font-size: 12px;
+  color: var(--sub);
+}
+.demo-cards button:hover {
+  border-color: var(--brand);
+  background: var(--soft);
+}
+.demo-access details {
+  margin: 16px 0;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  header .reset-clock + .local {
+    display: none;
+  }
+  header .reset-clock {
+    font-size: 10px;
+    padding: 4px;
+  }
+  header:has(.reset-clock) {
+    font-size: 11px;
+  }
+}
 .gate {
   display: grid;
   place-items: center;

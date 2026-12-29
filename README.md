@@ -22,6 +22,31 @@
 
 Die [öffentliche Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
 
+## Lokale Mehrbenutzer-Demo
+
+Starte im Projektordner mit Docker und Compose v2 im Linux-Container-Modus die isolierte Team-Demo. Der erste Start baut das Image.
+
+```sh
+docker compose -f compose.demo.yml up -d --build --wait
+```
+
+**[Team-Demo auf diesem Rechner öffnen](http://127.0.0.1:4191/)** · [Status prüfen](http://127.0.0.1:4191/health) · [Server-Deployment vorbereiten](docs/team-demo.md)
+
+Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
+
+| Testkonto | Was du ausprobieren kannst |
+|---|---|
+| `viewer` | Den Bestand ansehen und Änderungen live verfolgen |
+| `editor` | Netze, Hosts und DHCP-Pools bearbeiten |
+| `auditor` | Den Bestand lesen und Ereignisse im Audit-Protokoll prüfen |
+| `admin` | Testkonten anlegen, Rollenrechte ändern und den Bestand verwalten |
+
+Öffne zwei separate Browserprofile oder ein normales und ein privates Fenster. Ändere als **editor** den Namen von **Berlin · Büro**. Im zweiten Fenster sieht **viewer** die Änderung ohne Neuladen. Zwei gewöhnliche Tabs teilen dieselbe Anmeldung.
+
+**Alle 30 Minuten** startet für alle ein neuer Durchlauf. Der Countdown zeigt die verbleibende Zeit. Änderungen, zusätzliche Konten, Sitzungen, angepasste Rechte und das Demo-Audit verfallen. Die vier Startkonten sind gegen Sperren, Rollenwechsel und Passwortänderungen geschützt. Verwende ausschließlich fiktive Daten. Die Demo nutzt eine eigene flüchtige PostgreSQL-Instanz ohne AD, SSO oder externes Audit-Archiv. Der reguläre Teamserver bleibt getrennt.
+
+Beenden und alle Demo-Daten verwerfen mit `docker compose -f compose.demo.yml down -v`. Ein neuer Start stellt die Beispieldaten wieder her.
+
 ## Betriebsmodus wählen
 
 | | Einzelplatz | Team |

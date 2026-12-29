@@ -46,7 +46,7 @@ import { language, english, t } from "./language";
 import { Tree } from "./Tree";
 import { Inventory } from "./Inventory";
 import { Pwa } from "./Pwa";
-import { Account, demo, team, TeamGate } from "./Team";
+import { Account, demo, team, TeamGate, sandbox, Reset } from "./Team";
 import "./team.css";
 import { download } from "./report";
 import { transition, mtu, tunnels, fiber } from "./engineering";
@@ -580,6 +580,7 @@ function App() {
           <span>{t("Werkzeuge", "Tools")}</span>
           <ChevronRight />
           {title}
+          {sandbox && <Reset />}
           <div className="local">
             <ShieldCheck />
             {demo

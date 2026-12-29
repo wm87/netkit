@@ -1,4 +1,4 @@
-import type { Plan } from "./plan";
+import type { Plan } from "./plan.ts";
 export const example: Plan = {
   version: 1,
   nets: [
