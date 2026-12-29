@@ -32,6 +32,23 @@ docker compose -f compose.demo.yml up -d --wait
 
 In PowerShell vor dem ersten Compose-Aufruf `$env:NETKIT_DEMO_RESET='45'` setzen und vor dem letzten Aufruf mit `Remove-Item Env:NETKIT_DEMO_RESET` entfernen. Der Standard beträgt 1800 Sekunden.
 
+## Hostless Free
+
+Die [öffentliche Team-Demo](https://wm87-netkit-team.hostless.app/) verwendet eine Instanz mit 0,3 vCPU und 512 MiB RAM. Der Free-Tarif sieht [keinen Ruhezustand bei Inaktivität](https://hostless.cloud/) vor. Ein Reset, ein Neustart oder eine Störung kann die Erreichbarkeit kurz unterbrechen. Alle Besucher teilen sich die vier Testkonten und dieselbe flüchtige Datenbank.
+
+| Einstellung | Wert |
+|---|---|
+| Quelle | GitHub · `wm87/netkit` · Branch `main` |
+| Build | Docker · `Dockerfile` im Projektstamm · `NETKIT_TARGET=team-demo` |
+| Laufzeit | `PUBLIC_ORIGIN=https://wm87-netkit-team.hostless.app` ohne abschließenden Schrägstrich |
+| Port | Hostless setzt `PORT` automatisch |
+| Instanzen | Eine, ohne zusätzliches Laufwerk oder externe Datenbank |
+| Reset | Alle 1800 Sekunden ab Initialisierung und bei jedem Neustart |
+
+**Veröffentlichung prüfen.** Hostless startet den Build über „Auto-deploy on push“ parallel zu GitHub Actions. Der Job `verify-hostless` prüft nach den Tests die Team-Startseite und den [Datenbankstatus](https://wm87-netkit-team.hostless.app/health). Er vergleicht `sandbox.release` mit dem SHA-256-Wert aus `node scripts/demo-version.js` auf einem frischen Linux-Checkout. Der Wert beschreibt den Inhalt der Build-Dateien. Die Git-Commit-ID ist im Hostless-Deployment sichtbar.
+
+Bei fehlgeschlagener Prüfung in Hostless unter **Deployments** den Commit und die Build-Protokolle kontrollieren. GitHub Actions meldet eine Abweichung, setzt den Hostless-Stand aber nicht automatisch zurück. Bei Bedarf dort die letzte funktionierende Version erneut bereitstellen. Dabei beginnt ein neuer Testdurchlauf.
+
 ## Render Free
 
 Der [Blueprint](../render.yaml) definiert einen Docker-Webdienst in Frankfurt mit dem Tarif `free`. PostgreSQL läuft im Container im temporären Verzeichnis. Ein zusätzlicher Datenbankdienst ist nicht erforderlich. Der lokale Compose-Betrieb bleibt unabhängig.

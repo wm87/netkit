@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { build } from "./app.ts";
@@ -39,6 +39,8 @@ if (process.env.RENDER === "true") {
   process.env.DEMO_RELEASE = required("RENDER_GIT_COMMIT");
 }
 const origin = required("PUBLIC_ORIGIN");
+const release =
+  process.env.DEMO_RELEASE ?? readFileSync("demo-version", "utf8").trim();
 const port = Number(process.env.PORT ?? 4191);
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw Error("Invalid demo port");
@@ -115,7 +117,7 @@ for (;;) {
   const resetAt = Date.now() + interval * 1000;
   const app = await build({
     resetAt,
-    release: process.env.DEMO_RELEASE ?? "local",
+    release,
   });
   await app.listen({ host: "0.0.0.0", port });
   console.log("Sandbox ready until", new Date(resetAt).toISOString());

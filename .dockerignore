@@ -10,3 +10,6 @@
 !tsconfig.json
 !LICENSE
 !vite.config.js
+!Dockerfile
+!README.md
+!scripts/demo-version.js

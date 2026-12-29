@@ -8,6 +8,9 @@ COPY public ./public
 COPY server ./server
 COPY index.html offline.js worker.js tsconfig.json vite.config.js LICENSE ./
 RUN npm run team:types && npm run build
+COPY Dockerfile README.md ./
+COPY scripts/demo-version.js ./scripts/
+RUN node scripts/demo-version.js > /app/demo-version
 FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=4180 NETKIT_BIND=0.0.0.0
@@ -22,6 +25,7 @@ EXPOSE 4180
 CMD ["node","server/start.ts"]
 
 FROM postgres:18-alpine AS team-demo
+COPY --from=build /app/demo-version /app/demo-version
 COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=runtime /app /app
 WORKDIR /app

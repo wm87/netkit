@@ -4,7 +4,7 @@
 > **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle, berufliche, organisatorische und produktive Nutzung sind untersagt. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
 
 [![Einzelplatz-Demo öffnen](https://img.shields.io/badge/Einzelplatz-Demo-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
-[![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87-netkit-team.onrender.com/)
+[![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87-netkit-team.hostless.app/)
 
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%7C%2026-286442)](https://nodejs.org/)
@@ -25,9 +25,9 @@ Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Wer
 
 ## Mehrbenutzer-Demo
 
-**[Team-Demo im Browser öffnen ↗](https://wm87-netkit-team.onrender.com/)** · [Serverstatus und Version](https://wm87-netkit-team.onrender.com/health)
+**[Team-Demo im Browser öffnen ↗](https://wm87-netkit-team.hostless.app/)** · [Serverstatus und Version](https://wm87-netkit-team.hostless.app/health)
 
-Alle Besucher teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Nach längerer Inaktivität kann der Start etwa eine Minute dauern. Beim Aufwachen, bei einem Neustart und bei jedem Deployment beginnt ein neuer Durchlauf.
+Alle Besucher teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
 
 Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
 
@@ -263,7 +263,8 @@ Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statische
 - **Lokal testen** – `npm run build:demo` erzeugt `.demo/`. Anschließend prüft `node scripts/demo.js` DHCP, VLAN, das Zurücksetzen nach einem Neuladen und den PDF-Export im Offlinebetrieb.
 - **Veröffentlichung wiederholen** – Unter Actions → NetKit CI → Run workflow den Branch `main` auswählen. Ein bereits veröffentlichter identischer Stand benötigt keinen zusätzlichen Commit.
 - **Zurückrollen** – Die fehlerhafte Änderung in einem neuen Commit auf `main` rückgängig machen. Damit durchläuft auch die Korrektur alle Prüfungen.
-- **Team-Demo** – Nach jedem Push auf `main` prüft GitHub Actions die Anwendung und übergibt die getestete Commit-ID über einen Deploy-Hook an den [Render-Dienst](render.yaml) in Frankfurt. Der Workflow verifiziert die veröffentlichte Version über HTTPS. Der [Statusendpunkt](https://wm87-netkit-team.onrender.com/health) zeigt unter `sandbox.release` die ausgelieferte Commit-ID. [Hosting und Reset](docs/team-demo.md#render-free)
+- **Team-Demo** – Hostless baut und veröffentlicht automatisch jeden neuen Stand von `main`. GitHub Actions führt parallel die Tests aus und vergleicht anschließend den [öffentlichen Versionswert](https://wm87-netkit-team.hostless.app/health) mit dem erwarteten Build. Die Prüfung meldet Fehler, blockiert aber den Hostless-Build nicht. [Hosting und Reset](docs/team-demo.md#hostless-free)
+- **Ersatzinstanz** – Die [separate Render-Demo](https://wm87-netkit-team.onrender.com/) erhält nach erfolgreichen Tests denselben Quellstand. Sie hat einen eigenen Testbestand und kann nach Inaktivität eine Startminute benötigen.
 - **Regulärer Teamserver** – Für eigene persistente Datenbanken bleibt das Deployment ein getrennter, manueller Workflow.
 
 ## Entwicklung und Qualität
