@@ -815,6 +815,36 @@ function App() {
               )}
             </>
           )}
+          <footer className="license">
+            <a
+              href={import.meta.env.BASE_URL + "license.txt"}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t(
+                "Nur für private Tests · Keine kommerzielle Nutzung",
+                "Private testing only · No commercial use",
+              )}
+            </a>
+            {import.meta.env.PROD && (
+              <>
+                <a
+                  href={import.meta.env.BASE_URL + "third-party-licenses.txt"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t("Drittlizenzen", "Third-party licenses")}
+                </a>
+                <a
+                  href={import.meta.env.BASE_URL + "font-licenses.txt"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t("Schriften", "Fonts")}
+                </a>
+              </>
+            )}
+          </footer>
         </main>
       </div>
       {modal === "done" ? (

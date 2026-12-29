@@ -1,5 +1,6 @@
 {
   "name": "nw-rechner",
+  "license": "SEE LICENSE IN LICENSE",
   "version": "1.0.0",
   "description": "Lokale Netzwerkwerkzeuge für IPv4 und IPv6",
   "engines": {

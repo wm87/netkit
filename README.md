@@ -1,5 +1,8 @@
 # NetKit
 
+> [!IMPORTANT]
+> **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle, berufliche, organisatorische und produktive Nutzung sind untersagt. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
+
 [![Live-Demo öffnen](https://img.shields.io/badge/Live--Demo-Öffnen-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
 
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)

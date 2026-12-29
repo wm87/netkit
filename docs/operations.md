@@ -1,5 +1,8 @@
 # NetKit Team betreiben
 
+> [!IMPORTANT]
+> Die [NetKit-Lizenz](../LICENSE) gestattet ausschließlich private, nichtkommerzielle Tests. Die folgenden technischen Anleitungen setzen eine entsprechende Testumgebung oder eine gesonderte schriftliche Erlaubnis voraus.
+
 [Zurück zur README](../README.md) · [Identität](#identität) · [Audit](#audit) · [Wiederherstellung](#wiederherstellung) · [Deployment](#deployment) · [Integrationstests](#integrationstests)
 
 ## Vor der Freigabe

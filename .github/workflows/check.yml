@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -75,6 +75,8 @@ jobs:
             src/
             package*.json
             README.md
+            LICENSE
+            vite.config.js
             docs/
             Dockerfile
           retention-days: 14
@@ -101,6 +103,7 @@ jobs:
           from pathlib import Path
           root = Path('site')
           files = {'.nojekyll','index.html','font-licenses.txt','icon192.png','icon512.png',
+                   'LICENSE','license.txt','third-party-licenses.txt',
                    'mask512.png','logo.svg','manifest.webmanifest','sw.js'}
           if {p.name for p in root.iterdir()} != files | {'assets'}:
               raise SystemExit('Unexpected demo contents')
@@ -132,9 +135,9 @@ jobs:
           git -C public-demo config user.name wm87
           git -C public-demo config user.email 56095098+wm87@users.noreply.github.com
           git -C public-demo rm -qr --ignore-unmatch -- assets
-          git -C public-demo rm -q --ignore-unmatch -- index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json
+          git -C public-demo rm -q --ignore-unmatch -- index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json LICENSE license.txt third-party-licenses.txt
           cp -R site/. public-demo/
-          git -C public-demo add -- assets index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json
+          git -C public-demo add -- assets index.html .nojekyll manifest.webmanifest sw.js logo.svg icon192.png icon512.png mask512.png font-licenses.txt release.json LICENSE license.txt third-party-licenses.txt
           if ! git -C public-demo diff --cached --quiet; then
             test "$(gh api repos/wm87/netkit/commits/main --jq .sha)" = "$GITHUB_SHA"
             git -C public-demo commit -m "Deploy NetKit ${GITHUB_SHA:0:12}"

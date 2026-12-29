@@ -1,3 +1,18 @@
+.license {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 24px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.license a {
+  color: var(--sub);
+  text-underline-offset: 3px;
+}
+.license a:hover {
+  color: var(--brand);
+}
 @font-face {
   font-family: Inter;
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");

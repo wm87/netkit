@@ -8,3 +8,5 @@
 !worker.js
 !offline.js
 !tsconfig.json
+!LICENSE
+!vite.config.js

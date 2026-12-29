@@ -5,6 +5,9 @@ import sharp from "sharp";
 const demo = process.argv[2] === "demo";
 const out = demo ? ".demo" : "dist";
 const base = demo ? "/netkit-demo/" : "/";
+const license = await readFile("LICENSE", "utf8");
+await writeFile(out + "/license.txt", license);
+if (demo) await writeFile(out + "/LICENSE", license);
 if (demo) {
   await writeFile(out + "/.nojekyll", "");
   const manifest = JSON.parse(
@@ -26,6 +29,8 @@ await sharp(Buffer.from(svg.replace('rx="110"', 'rx="0"')))
   .png()
   .toFile(out + "/mask512.png");
 const files = [
+  "/license.txt",
+  "/third-party-licenses.txt",
   "/font-licenses.txt",
   "/index.html",
   "/manifest.webmanifest",

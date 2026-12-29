@@ -47,6 +47,11 @@ try {
   );
   await page.context().setOffline(true);
   await page.reload();
+  const license = await page
+    .locator(".license a")
+    .first()
+    .evaluate(async (link) => (await globalThis.fetch(link.href)).text());
+  expect(license).toContain("Lizenz für private Testzwecke");
   await click("IPAM");
   await expect(page.locator(".directory button")).toHaveCount(3);
   const pdf = page.waitForEvent("download");

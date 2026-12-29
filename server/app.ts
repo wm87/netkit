@@ -133,6 +133,8 @@ export async function build() {
     "icon512.png",
     "mask512.png",
     "font-licenses.txt",
+    "license.txt",
+    "third-party-licenses.txt",
   ])
     app.get("/" + file, async (_, res) => res.sendFile(file));
   app.get("/health", async () => {
