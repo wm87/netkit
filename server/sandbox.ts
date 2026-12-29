@@ -31,7 +31,17 @@ for (const name of [
   "PGOPTIONS",
 ])
   if (process.env[name]) throw Error("External services disabled");
+if (process.env.RENDER === "true") {
+  const url = required("RENDER_EXTERNAL_URL");
+  if (!/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(url))
+    throw Error("Invalid Render origin");
+  process.env.PUBLIC_ORIGIN = url;
+  process.env.DEMO_RELEASE = required("RENDER_GIT_COMMIT");
+}
 const origin = required("PUBLIC_ORIGIN");
+const port = Number(process.env.PORT ?? 4191);
+if (!Number.isInteger(port) || port < 1024 || port > 65535)
+  throw Error("Invalid demo port");
 const interval = Number(process.env.RESET_SECONDS ?? 1800);
 if (!Number.isInteger(interval) || interval < 15 || interval > 86400)
   throw Error("Invalid reset interval");
@@ -107,7 +117,7 @@ for (;;) {
     resetAt,
     release: process.env.DEMO_RELEASE ?? "local",
   });
-  await app.listen({ host: "0.0.0.0", port: 4191 });
+  await app.listen({ host: "0.0.0.0", port });
   console.log("Sandbox ready until", new Date(resetAt).toISOString());
   await wait(Math.max(0, resetAt - Date.now()));
   await app.close();

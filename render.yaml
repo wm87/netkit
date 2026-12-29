@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: wm87-netkit-team
+    runtime: docker
+    repo: https://github.com/wm87/netkit
+    branch: main
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: NETKIT_TARGET
+        value: team-demo
+      - key: RESET_SECONDS
+        value: "1800"

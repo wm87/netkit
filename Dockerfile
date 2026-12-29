@@ -1,3 +1,4 @@
+ARG NETKIT_TARGET=runtime
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -29,4 +30,4 @@ ENV NODE_ENV=production
 EXPOSE 4191
 ENTRYPOINT ["node","server/sandbox.ts"]
 
-FROM runtime AS production
+FROM ${NETKIT_TARGET} AS production

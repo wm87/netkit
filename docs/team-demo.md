@@ -1,6 +1,6 @@
 # Team-Demo betreiben
 
-Die [lokale Anleitung](../README.md#lokale-mehrbenutzer-demo) benötigt weder GitHub-Zugang noch eine vorhandene Datenbank. Die Lizenz erlaubt ausschließlich private, nichtkommerzielle Tests. Alle Teilnehmer teilen einen Bestand und können auch die Administratorrolle wählen. Keine echten Daten, Kennwörter, Verzeichnisdienste oder produktiven Netze anbinden.
+Die [lokale Anleitung](../README.md#mehrbenutzer-demo) benötigt weder GitHub-Zugang noch eine vorhandene Datenbank. Die Lizenz erlaubt ausschließlich private, nichtkommerzielle Tests. Alle Teilnehmer teilen einen Bestand und können auch die Administratorrolle wählen. Keine echten Daten, Kennwörter, Verzeichnisdienste oder produktiven Netze anbinden.
 
 ## Daten und Lebenszyklus
 
@@ -32,7 +32,17 @@ docker compose -f compose.demo.yml up -d --wait
 
 In PowerShell vor dem ersten Compose-Aufruf `$env:NETKIT_DEMO_RESET='45'` setzen und vor dem letzten Aufruf mit `Remove-Item Env:NETKIT_DEMO_RESET` entfernen. Der Standard beträgt 1800 Sekunden.
 
-## Optionales Server-Deployment
+## Render Free
+
+Der [Blueprint](../render.yaml) definiert einen Docker-Webdienst in Frankfurt mit dem Tarif `free`. PostgreSQL läuft im Container im temporären Verzeichnis. Ein zusätzlicher Datenbankdienst ist nicht erforderlich. Der lokale Compose-Betrieb bleibt unabhängig.
+
+1. Als Repository-Inhaber Render mit GitHub für `wm87/netkit` verbinden und [den Blueprint einrichten](https://render.com/deploy?repo=https://github.com/wm87/netkit). Den Free-Tarif und die Kostenlimits des Workspace prüfen. Bei einem kostenpflichtigen Angebot abbrechen.
+2. Den Branch `main` und die Option **After CI Checks Pass** prüfen. GitHub Actions testet den Vier-Rollen-Betrieb samt Reset sowie das Render-Image mit simulierten Umgebungsvariablen. [Render wertet die GitHub-Checks aus](https://render.com/docs/deploys#integrating-with-ci). Die SSH-Variable `TEAM_DEMO_ENABLED` bleibt deaktiviert.
+3. Die von Render zugewiesene HTTPS-Adresse öffnen und unter `/health` die Felder `ready` und `sandbox.release` mit dem veröffentlichten Commit abgleichen. Rollenwahl, Live-Änderung und Reset testen. Erst anschließend die bestätigte Adresse in der README verlinken.
+
+Alle Besucher haben dieselben Testzugänge und sehen dieselben Änderungen. Der Dienst übernimmt den Host aus `RENDER_EXTERNAL_URL` und unterstützt in dieser Konfiguration ausschließlich die zugewiesene Render-Domain. Ein Reset erfolgt nach 30 Minuten Laufzeit sowie bei Neustart, neuem Deployment und Aufwachen aus dem Ruhezustand. Die [Gratisgrenzen](https://render.com/docs/free) gelten für den gesamten Workspace. Nach 15 Minuten ohne Zugriffe kann der erste Aufruf etwa eine Minute dauern. Build-Minuten und ausgehender Datenverkehr sind begrenzt.
+
+## Optionales SSH-Deployment auf eigenem Server
 
 **Standardmäßig deaktiviert.** Der vorhandene Pages-Workflow liefert weiterhin nur die Einzelplatz-Demo aus. Es gibt keinen eingerichteten Team-Host. Die folgenden Schritte sind ausschließlich für einen späteren separaten Testserver vorgesehen.
 

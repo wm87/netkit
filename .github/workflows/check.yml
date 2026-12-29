@@ -182,6 +182,15 @@ jobs:
         run: docker compose -f compose.demo.yml logs --tail 40
       - if: always()
         run: docker compose -f compose.demo.yml down
+      - name: Verify Render build, routing, release and secure login
+        run: |
+          set -euo pipefail
+          docker build --build-arg NETKIT_TARGET=team-demo -t netkit-render:check .
+          cid="$(docker run -d --memory 512m --init -p 127.0.0.1:14191:10000 \
+            -e PORT=10000 -e RENDER=true -e RENDER_GIT_COMMIT="$GITHUB_SHA" \
+            -e RENDER_EXTERNAL_URL=https://ci-netkit.onrender.com netkit-render:check)"
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          node scripts/render-check.js "$GITHUB_SHA"
       - if: &stageTeam github.repository == 'wm87/netkit' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TEAM_DEMO_ENABLED == 'true'
         run: docker save "netkit-team-demo:$GITHUB_SHA" | gzip -1 > team-demo.tar.gz
       - if: *stageTeam

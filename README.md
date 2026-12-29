@@ -22,7 +22,11 @@
 
 Die [öffentliche Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
 
-## Lokale Mehrbenutzer-Demo
+## Mehrbenutzer-Demo
+
+Die Team-Demo ist derzeit lokal verfügbar. Für das [Hosting auf Render Free](docs/team-demo.md#render-free) liegt ein [Blueprint](render.yaml) bereit. Nach der Anbindung an GitHub veröffentlicht Render neue Versionen von `main`, sobald die CI-Prüfungen erfolgreich abgeschlossen sind.
+
+### Lokaler Start
 
 Starte im Projektordner mit Docker und Compose v2 im Linux-Container-Modus die isolierte Team-Demo. Der erste Start baut das Image.
 
