@@ -51,6 +51,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run check
+      - run: npm run build:demo
+      - run: node scripts/demo.js
       - name: Run Team server and two browser sessions
         run: npm run team:test
         env:

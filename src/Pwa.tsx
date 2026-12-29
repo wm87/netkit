@@ -13,7 +13,7 @@ export function Pwa() {
     window.addEventListener("beforeinstallprompt", install);
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       navigator.serviceWorker
-        .register("/sw.js")
+        .register(import.meta.env.BASE_URL + "sw.js")
         .then(() => navigator.serviceWorker.ready)
         .then(() => set(true))
         .catch(() => set(false));

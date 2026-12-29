@@ -1,0 +1,60 @@
+import { chromium, expect } from "@playwright/test";
+import { preview } from "vite";
+import { platform, env } from "node:process";
+const server = env.DEMO_URL
+  ? null
+  : await preview({
+      base: "/netkit-demo/",
+      build: { outDir: ".demo" },
+      preview: { host: "127.0.0.1", port: 0 },
+    });
+const browser = await chromium.launch({
+  channel: platform === "win32" ? "msedge" : undefined,
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 940 },
+    locale: "de-DE",
+  });
+  page.setDefaultTimeout(15000);
+  const failures = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname.includes("/api/")) failures.push(req.url());
+  });
+  const url = env.DEMO_URL ?? server.resolvedUrls.local[0];
+  await page.goto(url);
+  await expect(page.getByText("192.168.1.255", { exact: true })).toBeVisible();
+  await page.evaluate(() => globalThis.document.fonts.ready);
+  if (env.CAPTURE) await page.screenshot({ path: "docs/netkit.png" });
+  const click = (label) =>
+    page.getByRole("button", { name: label, exact: true }).first().click();
+  await click("DHCP-Planer");
+  await expect(page.getByText("17", { exact: true })).toBeVisible();
+  await click("VLAN-Planer");
+  await expect(page.locator(".matrix .current")).toHaveText("12");
+  await click("VLAN anlegen");
+  for (const [name, value] of Object.entries({
+    name: "Test",
+    cidr: "192.168.20.0/24",
+    vlan: "20",
+  }))
+    await page.locator("[name=" + name + "]").fill(value);
+  await click("Speichern");
+  await expect(page.locator(".matrix .current")).toHaveText("20");
+  await page.waitForFunction(
+    () => !!globalThis.navigator.serviceWorker.controller,
+  );
+  await page.context().setOffline(true);
+  await page.reload();
+  await click("IPAM");
+  await expect(page.locator(".directory button")).toHaveCount(3);
+  const pdf = page.waitForEvent("download");
+  await click("PDF");
+  expect((await pdf).suggestedFilename()).toContain(".pdf");
+  expect(failures).toEqual([]);
+  console.log("Demo passed", url);
+} finally {
+  await browser.close();
+  await server?.close();
+}

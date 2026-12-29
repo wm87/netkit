@@ -1,5 +1,7 @@
 # NetKit
 
+[![Live-Demo öffnen](https://img.shields.io/badge/Live--Demo-Öffnen-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
+
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%7C%2026-286442)](https://nodejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)](https://www.postgresql.org/docs/18/)
@@ -7,7 +9,15 @@
 
 **NetKit verbindet Netzwerkberechnung, Adressplanung und einen gemeinsamen IP-Bestand.** Vom ersten CIDR-Block bis zur dokumentierten DHCP-Reservierung bleiben Netz, Standort und VLAN zusammen. Die Oberfläche unterstützt Deutsch und Englisch.
 
-[Schnellstart](#schnellstart) · [Werkzeuge](#werkzeuge) · [Architektur](#architektur) · [Rollen](#rollen) · [Betriebshandbuch](docs/operations.md) · [GitHub Actions](#github-actions) · [Fehlerbehebung](#fehlerbehebung)
+[Schnellstart](#schnellstart) · [Werkzeuge](#werkzeuge) · [Systemarchitektur](#systemarchitektur) · [Rollen](#rollen) · [Betriebshandbuch](docs/operations.md) · [GitHub Actions](#github-actions) · [Fehlerbehebung](#fehlerbehebung)
+
+## [Live-Demo im Browser öffnen ↗](https://wm87.github.io/netkit-demo/)
+
+[![NetKit mit interaktivem Präfixregler, Netzwerkdetails und Adressraum. Durch Anklicken die Live-Demo öffnen.](docs/netkit.png)](https://wm87.github.io/netkit-demo/)
+
+**In einer Minute ausprobieren** – Öffne den DHCP-Planer und wähle **Berlin · Büro**. Der Pool zeigt 17 dynamische Adressen. Wechsle in den VLAN-Planer und öffne VLAN 14, um das IPv6-Netz des Labors zu sehen. Unter **IPAM → PDF** kannst du beide Standorte als Bericht herunterladen.
+
+Die [öffentliche Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
 
 ## Betriebsmodus wählen
 
@@ -77,24 +87,68 @@ Der Assistent bindet PostgreSQL an `127.0.0.1:15482` und verwendet das benannte 
 | Planung | **Subnetzbaum**, **IPAM**, **VLAN-Planer**, **DHCP-Planer**. Ein IPv4- und ein IPv6-Netz je VLAN und Standort, DHCPv4 mit Ausschlüssen und Reservierungen. |
 | Technik | **IPv6-Übergänge**, **MTU & MSS**, **Glasfaser**. NAT64, historische 6to4-Adressen, Tunnel-Overhead und optische Leistungsbudgets. |
 
-**Rechenannahmen**  
+### Rechenannahmen
+
 IPv4 reserviert bis einschließlich /30 die Netz- und Broadcast-Adresse. /31 setzt eine Punkt-zu-Punkt-Verbindung voraus. IPv6 weist die vollständige Adresszahl aus. Die optische Reichweite berücksichtigt das Leistungsbudget, ohne Dispersion oder Modulgrenzen. Kapselungsprofile verwenden Basisheader. Variable Zusatzbytes separat eingeben.
 
-**Referenzen**  
+### Referenzen
+
 [IPv4 /31](https://www.rfc-editor.org/rfc/rfc3021.html) · [IPv6-Adressierung](https://www.rfc-editor.org/rfc/rfc4291.html) · [NAT64](https://www.rfc-editor.org/rfc/rfc6052.html) · [6to4](https://www.rfc-editor.org/rfc/rfc7526.html) · [TCP MSS](https://www.rfc-editor.org/rfc/rfc6691.html)
 
-## Architektur
+## Systemarchitektur
+
+### Komponenten und Vertrauensgrenzen
 
 ```mermaid
-flowchart LR
-  UI[React und TypeScript] -->|Einzelplatz| IDB[(IndexedDB)]
-  UI -->|HTTPS und JSON| API[Fastify]
-  API -->|Transaktion| PG[(PostgreSQL)]
-  PG -->|LISTEN / NOTIFY| API
-  API -->|Server-Sent Events| UI
-  API -->|LDAPS| AD[Active Directory]
-  API -->|OIDC| SSO[Identity Provider]
-  API -. optional .-> WORM[S3 Object Lock]
+flowchart TB
+  subgraph Browser
+    UI["React 19 · TypeScript · DE / EN"]
+    UI --> Calc["16 Werkzeuge · BigInt · IP-Validierung"]
+    UI --> Export["Lokaler Export · PDF / CSV / JSON"]
+    UI -->|Demo| Memory["Fiktiver Bestand im Arbeitsspeicher"]
+    UI -->|Einzelplatz| Local[("IndexedDB")]
+    SW["Service Worker"] -->|Statische Dateien| UI
+  end
+  subgraph Teamserver
+    Proxy["TLS-Reverse-Proxy"] --> API["Fastify · Node.js"]
+    API --> Auth["Sitzungen und Rollen"]
+    API --> Plan["Zod und fachliche Prüfungen"]
+    Plan -->|Transaktion| PG[("PostgreSQL 18")]
+    Auth --> PG
+    PG -->|LISTEN / NOTIFY| API
+  end
+  UI -->|HTTPS| Proxy
+  Proxy -->|Server-Sent Events| UI
+  Auth -->|LDAPS| AD["Active Directory"]
+  Auth -->|OpenID Connect| IdP["Identity Provider"]
+  API -.->|Optionales Archiv| S3["S3 Object Lock"]
+```
+
+Der Teamserver liefert die Web-App und die API unter demselben Ursprung aus. Der Server prüft jede geschützte Anfrage. Der Offline-Cache enthält statische Browserdateien. Für die Teamversion wird kein Service Worker registriert.
+
+### Ablauf einer gemeinsamen Änderung
+
+```mermaid
+sequenceDiagram
+    participant A as Browser A
+    participant API as Teamserver
+    participant DB as PostgreSQL
+    participant B as Browser B
+    B->>API: GET /api/events
+    A->>API: PUT /api/plan mit Revision
+    API->>API: Sitzung, Schreibrecht und Netzregeln prüfen
+    API->>DB: Transaktion und Zeilensperre
+    alt Revision aktuell
+        API->>DB: Bestand, neue Revision, Audit und NOTIFY
+        DB-->>API: Commit
+        API-->>A: 200 und neuer Bestand
+        API-->>B: Aktualisierungsimpuls per SSE
+        B->>API: GET /api/plan mit bekannter Revision
+        API-->>B: Neue Revision und geänderte Daten
+    else Revision veraltet
+        API->>DB: Rollback
+        API-->>A: 409 und Hinweis zum Neuladen
+    end
 ```
 
 - **Konsistenz** – Der Server validiert den gesamten Bestand und vergleicht seine Revisions-ID unter einer Zeilensperre. Bei einem Konflikt liefert er HTTP 409. Eingaben sichern, den aktuellen Stand laden und die Änderung erneut prüfen.
@@ -102,6 +156,31 @@ flowchart LR
 - **Datenmodell** – Die Netzplanung liegt als versioniertes JSONB-Dokument vor. Alle Standorte teilen sich eine Revision. Auch unabhängige Änderungen können daher kollidieren. Die Lösung ist für einen gemeinsamen Bestand ausgelegt. Standortnamen sind keine Zugriffsgrenzen.
 - **Datenschutz** – Berechnungen und Berichtserstellung laufen im Browser. Bestandsdaten und Kontoverwaltung verwenden im Teammodus die Server-API. Sicherungen, Berichte und Audit-Details können vertrauliche Infrastrukturdaten enthalten.
 - **Einsatzgrenze** – NetKit plant Konfigurationen. Es liest keine aktiven DHCP-Leases aus und ändert keine Netzwerkgeräte.
+
+### Welche Daten werden wo gespeichert?
+
+| Daten | Speicherort und Lebensdauer |
+|---|---|
+| Demobestand | Arbeitsspeicher der Seite bis zum Neuladen |
+| Rechenverlauf | Die letzten 30 bestätigten Eingaben im aktuellen Tab bis zum Neuladen |
+| Sprache | Browserprofil, bleibt nach einem Neustart erhalten |
+| Einzelplatzbestand | IndexedDB des jeweiligen Ursprungs |
+| Teamplanung | PostgreSQL-Tabelle `nk.inventory` mit Revisions-ID und JSONB-Dokument |
+| Identitäten und Rechte | `nk.accounts` und `nk.permissions` |
+| Sitzungen und SSO | `nk.sessions` mit gehashten Sitzungsschlüsseln und `nk.flows` mit kurzlebigen Anmeldevorgängen |
+| Audit und Archivnachweise | `nk.audit` und `nk.archive`, optional mit externer Objektversion |
+
+### Quellcode und Schnittstellen
+
+| Modul | Aufgabe |
+|---|---|
+| [src/net.ts](src/net.ts) und [src/engineering.ts](src/engineering.ts) | Gemeinsame Rechenlogik und Umrechnung |
+| [src/plan.ts](src/plan.ts) | Prüfung von CIDR, VLAN, Adressen, Reservierungen und DHCP-Pools |
+| [src/Inventory.tsx](src/Inventory.tsx) und [src/Team.tsx](src/Team.tsx) | Bestand, Anmeldung, Konten, Rechte und Live-Verbindung |
+| [server/app.ts](server/app.ts) und [server/auth.ts](server/auth.ts) | API, Autorisierung, LDAPS und OIDC |
+| [server/schema.sql](server/schema.sql) und [server/db.ts](server/db.ts) | Datenbankschema, Transaktionen und Audit-Kette |
+| [server/archive.ts](server/archive.ts) | Archivierung und Abgleich mit Objektversionen |
+| [src/pdf.ts](src/pdf.ts) und [src/report.ts](src/report.ts) | PDF mit Seitenumbrüchen, CSV und JSON |
 
 ## Rollen
 
@@ -116,6 +195,13 @@ Ausgangsrechte nach der ersten Migration. Administratoren können die ersten dre
 
 Audit-Details enthalten historische Netzdaten. Das Prüfungsrecht entsprechend restriktiv vergeben. Geänderte Konten und Rollen verlieren ihre bisherigen Sitzungen. Änderungen an externen Gruppen werden bei erneuter Anmeldung übernommen. Die maximale Sitzungsdauer beträgt eine Stunde.
 
+### Anmeldung und Audit
+
+- **Lokale Konten** verwenden scrypt für Passwörter und serverseitige Sitzungen. Beim Passwortwechsel enden die bestehenden Sitzungen des Kontos.
+- **Active Directory** verwendet einen direkten LDAPS-Bind und ordnet Gruppen über `memberOf` zu. **SSO** verwendet OpenID Connect mit Authorization Code Flow, PKCE, State und Nonce. Die Einrichtung ist im [Identitätskapitel](docs/operations.md#identität) beschrieben.
+- **Audit** protokolliert fachliche Änderungen in einer HMAC-SHA-256-Kette. Die Laufzeitrolle darf keine Audit-Zeilen ändern oder löschen. Für externe Aufbewahrung müssen S3 Object Lock, Rollen und Frist eingerichtet werden. Die lokale Prüfung allein belegt keine zertifizierte Revisionssicherheit. [Archiv einrichten und prüfen](docs/operations.md#audit).
+- **Wiederherstellung** benötigt zusätzlich zur Netzsicherung ein Datenbank-Backup und den separaten Audit-Schlüssel. [Wiederherstellungsplan](docs/operations.md#wiederherstellung).
+
 ## GitHub Actions
 
 [CI-Läufe](https://github.com/wm87/netkit/actions/workflows/check.yml) · [Manuelles Deployment](https://github.com/wm87/netkit/actions/workflows/deploy.yml)
@@ -123,6 +209,15 @@ Audit-Details enthalten historische Netzdaten. Das Prüfungsrecht entsprechend r
 Bei Push und Pull Request starten Jobs für Windows, macOS und Linux. Linux startet zusätzlich einen temporären PostgreSQL-Dienst, den echten Teamserver und zwei getrennte Browserprofile. Das Build-Artefakt steht bei erfolgreichem Linux-Job 14 Tage zum Download bereit.
 
 Der CI-Server endet mit dem Job. Für den Dauerbetrieb installiert der manuelle Workflow das geprüfte Image auf einem separat bereitgestellten Linux-Host mit eigenem Runner. Details und Voraussetzungen stehen im [Deployment-Kapitel](docs/operations.md#deployment).
+
+### Veröffentlichung der Demo
+
+GitHub Pages liefert die [Demo](https://wm87.github.io/netkit-demo/) aus dem [öffentlichen Verteilungsrepository](https://github.com/wm87/netkit-demo) aus. Das private Projekt und sein Backend bleiben getrennt. Der Linux-Job baut und prüft die Demo bei jeder Änderung. Die öffentliche Freigabe ist ein eigener Schritt.
+
+1. `npm run build:demo` erzeugt die statischen Dateien in `.demo/` für den URL-Pfad `/netkit-demo/`.
+2. `node scripts/demo.js` prüft Beispieldaten, einen VLAN-Wechsel, Zurücksetzen nach Neuladen und den PDF-Export ohne Netzverbindung.
+3. Nur die geprüften statischen Dateien einschließlich `.nojekyll` im Demo-Repository aktualisieren. Keine Umgebungsdateien, Quellkarten, Servermodule oder Sicherungen veröffentlichen.
+4. Nach dem Pages-Build mit der Umgebungsvariablen `DEMO_URL=https://wm87.github.io/netkit-demo/` denselben Test gegen die veröffentlichte Seite ausführen.
 
 ## Entwicklung und Qualität
 

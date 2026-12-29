@@ -3,8 +3,20 @@ import ts from "typescript-eslint";
 import hooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 export default [
-  { ignores: ["dist/**", "playwright-report/**", "test-results/**"] },
+  {
+    ignores: [
+      ".private/**",
+      ".demo/**",
+      "dist/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
+  },
   js.configs.recommended,
+  {
+    files: ["offline.js", "scripts/*.js"],
+    languageOptions: { globals: globals.node },
+  },
   ...ts.configs.recommended,
   {
     files: ["src/**/*.tsx"],

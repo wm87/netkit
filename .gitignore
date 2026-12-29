@@ -4,5 +4,6 @@ test-results/
 playwright-report/
 *.log
 .private/
+.demo/
 .env*
 !.env.example

@@ -2,15 +2,29 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
+const demo = process.argv[2] === "demo";
+const out = demo ? ".demo" : "dist";
+const base = demo ? "/netkit-demo/" : "/";
+if (demo) {
+  await writeFile(out + "/.nojekyll", "");
+  const manifest = JSON.parse(
+    await readFile("public/manifest.webmanifest", "utf8"),
+  );
+  manifest.id = manifest.scope = manifest.start_url = base;
+  manifest.name = "NetKit Live-Demo";
+  manifest.short_name = "NetKit Demo";
+  for (const icon of manifest.icons) icon.src = base + icon.src.slice(1);
+  await writeFile(out + "/manifest.webmanifest", JSON.stringify(manifest));
+}
 const svg = await readFile("public/logo.svg", "utf8");
 for (const size of [192, 512])
   await sharp(Buffer.from(svg))
     .resize(size)
     .png()
-    .toFile("dist/icon" + size + ".png");
+    .toFile(out + "/icon" + size + ".png");
 await sharp(Buffer.from(svg.replace('rx="110"', 'rx="0"')))
   .png()
-  .toFile("dist/mask512.png");
+  .toFile(out + "/mask512.png");
 const files = [
   "/font-licenses.txt",
   "/index.html",
@@ -19,7 +33,7 @@ const files = [
   "/icon512.png",
   "/mask512.png",
   "/logo.svg",
-  ...(await readdir("dist/assets")).map((x) => "/assets/" + x),
+  ...(await readdir(out + "/assets")).map((x) => "/assets/" + x),
 ];
 const hash = createHash("sha256");
 const fonts = [
@@ -28,7 +42,7 @@ const fonts = [
   "@fontsource/jetbrains-mono",
 ];
 await writeFile(
-  "dist/font-licenses.txt",
+  out + "/font-licenses.txt",
   (
     await Promise.all(
       fonts.map(
@@ -40,15 +54,18 @@ await writeFile(
     )
   ).join("\n\n"),
 );
-for (const path of files)
-  hash.update(path).update(await readFile("dist" + path));
+for (const path of files) hash.update(path).update(await readFile(out + path));
 const worker = await readFile("worker.js", "utf8");
 await writeFile(
-  "dist/sw.js",
-  'const version="netkit-' +
+  out + "/sw.js",
+  "const base=" +
+    JSON.stringify(base) +
+    ',prefix="netkit:' +
+    base +
+    ':",version=prefix+"' +
     hash.update(worker).digest("hex") +
     '",files=' +
-    JSON.stringify(files) +
+    JSON.stringify(files.map((file) => base + file.slice(1))) +
     ";\n" +
     worker,
 );

@@ -15,10 +15,12 @@ import {
 import { t, fmt } from "./language";
 import { download, saveFile } from "./report";
 import { Vlans } from "./Vlans";
-import { api, team, useAccount } from "./Team";
+import { api, demo, team, useAccount } from "./Team";
+import { example } from "./example";
 
 type Snapshot = { revision: string; plan: Plan };
 const key = "netkit.inventory.v1";
+let sessionPlan: Snapshot | undefined;
 type Editor = { kind: "net" | "host" | "pool"; index: number; tag?: string };
 export function Inventory({ id, seed }: { id: number; seed: string }) {
   const account = useAccount();
@@ -45,6 +47,15 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
   const paused = !!snapshot && (!!editor || busy);
   useEffect(() => {
     let alive = true;
+    if (demo) {
+      Promise.resolve().then(() => {
+        if (alive)
+          set(sessionPlan ?? { revision: "", plan: validate(example) });
+      });
+      return () => {
+        alive = false;
+      };
+    }
     if (team) {
       if (paused || !readable) return;
       let counter = 0;
@@ -98,7 +109,10 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
     lock(true);
     try {
       const next = { revision: crypto.randomUUID(), plan: validate(input) };
-      if (team)
+      if (demo) {
+        sessionPlan = next;
+        set(next);
+      } else if (team)
         set(
           await api<Snapshot>("plan", "PUT", {
             revision: snapshot.revision,
@@ -412,15 +426,20 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
               ))}
           </div>
           <p>
-            {team
+            {demo
               ? t(
-                  "Gemeinsamer Bestand · PostgreSQL. Die Live-Aktualisierung pausiert während der Bearbeitung.",
-                  "Shared PostgreSQL inventory. Live refresh pauses during editing.",
+                  "Demo mit fiktiven Daten. Änderungen verfallen beim Neuladen. Bitte keine vertraulichen Netzdaten eingeben.",
+                  "Fictional demo data. Reload to reset. Do not enter confidential data.",
                 )
-              : t(
-                  "Lokal in diesem Browser gespeichert. Vor dem Löschen von Websitedaten eine Sicherung erstellen.",
-                  "Stored in this browser. Back up before clearing site data.",
-                )}
+              : team
+                ? t(
+                    "Gemeinsamer Bestand · PostgreSQL. Die Live-Aktualisierung pausiert während der Bearbeitung.",
+                    "Shared PostgreSQL inventory. Live refresh pauses during editing.",
+                  )
+                : t(
+                    "Lokal in diesem Browser gespeichert. Vor dem Löschen von Websitedaten eine Sicherung erstellen.",
+                    "Stored in this browser. Back up before clearing site data.",
+                  )}
           </p>
           {editor ? (
             form(editor)

@@ -16,7 +16,8 @@ import {
   ScrollText,
 } from "lucide-react";
 import { t } from "./language";
-export const team = !!document.querySelector("meta[name=netkit-team]");
+export const demo = import.meta.env.MODE === "demo";
+export const team = !demo && !!document.querySelector("meta[name=netkit-team]");
 type User = {
   id: string;
   label: string;

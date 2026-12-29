@@ -46,7 +46,7 @@ import { language, english, t } from "./language";
 import { Tree } from "./Tree";
 import { Inventory } from "./Inventory";
 import { Pwa } from "./Pwa";
-import { Account, team, TeamGate } from "./Team";
+import { Account, demo, team, TeamGate } from "./Team";
 import "./team.css";
 import { download } from "./report";
 import { transition, mtu, tunnels, fiber } from "./engineering";
@@ -582,7 +582,11 @@ function App() {
           {title}
           <div className="local">
             <ShieldCheck />
-            {team ? "NetKit Team" : t("Lokal berechnet", "Calculated locally")}
+            {demo
+              ? "Live-Demo"
+              : team
+                ? "NetKit Team"
+                : t("Lokal berechnet", "Calculated locally")}
           </div>
           <i />
           <button
