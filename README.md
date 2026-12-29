@@ -263,7 +263,7 @@ Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statische
 - **Lokal testen** – `npm run build:demo` erzeugt `.demo/`. Anschließend prüft `node scripts/demo.js` DHCP, VLAN, das Zurücksetzen nach einem Neuladen und den PDF-Export im Offlinebetrieb.
 - **Veröffentlichung wiederholen** – Unter Actions → NetKit CI → Run workflow den Branch `main` auswählen. Ein bereits veröffentlichter identischer Stand benötigt keinen zusätzlichen Commit.
 - **Zurückrollen** – Die fehlerhafte Änderung in einem neuen Commit auf `main` rückgängig machen. Damit durchläuft auch die Korrektur alle Prüfungen.
-- **Team-Demo** – Nach jedem Push auf `main` wartet Render auf die erfolgreichen GitHub-Checks und baut den [Docker-Dienst](render.yaml) in Frankfurt. Der [Statusendpunkt](https://wm87-netkit-team.onrender.com/health) zeigt unter `sandbox.release` die ausgelieferte Commit-ID. [Hosting und Reset](docs/team-demo.md#render-free)
+- **Team-Demo** – Nach jedem Push auf `main` prüft GitHub Actions die Anwendung und übergibt die getestete Commit-ID über einen Deploy-Hook an den [Render-Dienst](render.yaml) in Frankfurt. Der Workflow verifiziert die veröffentlichte Version über HTTPS. Der [Statusendpunkt](https://wm87-netkit-team.onrender.com/health) zeigt unter `sandbox.release` die ausgelieferte Commit-ID. [Hosting und Reset](docs/team-demo.md#render-free)
 - **Regulärer Teamserver** – Für eigene persistente Datenbanken bleibt das Deployment ein getrennter, manueller Workflow.
 
 ## Entwicklung und Qualität

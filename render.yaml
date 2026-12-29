@@ -6,7 +6,7 @@ services:
     branch: main
     region: frankfurt
     plan: free
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: "off"
     healthCheckPath: /health
     dockerfilePath: ./Dockerfile
     envVars:
