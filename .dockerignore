@@ -1,0 +1,10 @@
+*
+!package.json
+!package-lock.json
+!server/
+!src/
+!public/
+!index.html
+!worker.js
+!offline.js
+!tsconfig.json

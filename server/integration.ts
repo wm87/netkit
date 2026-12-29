@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { parseEnv } from "node:util";
+import { chromium } from "@playwright/test";
+import { build } from "./app.ts";
+import { migrate } from "./migrate.ts";
+import { database, token, verify, required } from "./db.ts";
+import { mapGroups } from "./auth.ts";
+import { createServer } from "node:net";
+test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit", async () => {
+  const ci = process.env.NETKIT_TEST_OWNER;
+  let admin: string;
+  if (ci) {
+    const url = new URL(ci);
+    assert.equal(url.pathname, "/netkit_test");
+    assert.equal(url.hostname, "127.0.0.1");
+    const runtime = token();
+    admin = token();
+    process.env.AUDIT_KEY = token();
+    await migrate(ci, runtime, admin);
+    url.username = "netkit_runtime";
+    url.password = runtime;
+    process.env.DATABASE_URL = url.href;
+  } else {
+    const path = ".private/netkit-pg-test/";
+    Object.assign(
+      process.env,
+      parseEnv(await readFile(path + "team.env", "utf8")),
+    );
+    assert.equal(new URL(required("DATABASE_URL")).port, "15483");
+    admin = await readFile(path + "admin", "utf8");
+  }
+  delete process.env.AUDIT_BUCKET;
+  process.env.OIDC_GROUPS = JSON.stringify({
+    network: "editor",
+    support: "viewer",
+  });
+  assert.equal(mapGroups("OIDC", ["network", "support"]), "editor");
+  assert.throws(() => mapGroups("OIDC", []));
+  const socket = createServer();
+  await new Promise<void>((r) => socket.listen(0, "127.0.0.1", r));
+  const address = socket.address();
+  if (!address || typeof address === "string") throw Error("port");
+  const port = address.port;
+  await new Promise<void>((r) => socket.close(() => r()));
+  const origin = (process.env.PUBLIC_ORIGIN = "http://127.0.0.1:" + port);
+  const app = await build(),
+    db = database();
+  await app.listen({ host: "127.0.0.1", port });
+  const browser = await chromium.launch({
+    channel: process.platform === "win32" ? "msedge" : undefined,
+  });
+  try {
+    const a = await browser.newPage(),
+      b = await browser.newPage();
+    const name = "team" + Date.now();
+    const login = async (page: typeof a, user: string, password: string) => {
+      page.setDefaultTimeout(7500);
+      await page.goto(origin);
+      await page.locator("[name=name]").fill(user);
+      await page.locator("[name=password]").fill(password);
+      await page.locator("form button").click();
+      await page.getByText("IPAM", { exact: true }).click();
+    };
+    const request = async (
+      page: typeof a,
+      method: string,
+      path: string,
+      data?: unknown,
+    ) =>
+      page.request.fetch(origin + "/api/" + path, {
+        method,
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "X-NetKit": "1",
+        },
+        data,
+      });
+    assert.equal((await request(a, "GET", "plan")).status(), 401);
+    await login(a, "admin", admin);
+    const before = await (await request(a, "GET", "plan")).json();
+    const created = await request(a, "POST", "users", {
+      name,
+      access: "viewer",
+    });
+    assert.equal(created.status(), 200);
+    await login(b, name, (await created.json()).password);
+    await b.locator(".planner .actions:visible").waitFor();
+    assert.equal((await request(b, "PUT", "plan", before)).status(), 403);
+    assert.equal((await request(b, "GET", "admin")).status(), 403);
+    assert.equal((await request(b, "GET", "audit")).status(), 403);
+    assert.equal(
+      (await a.request.put(origin + "/api/plan", { data: before })).status(),
+      403,
+    );
+    await a.getByText("Netz anlegen", { exact: true }).click();
+    await a.locator("[name=site]").fill(name);
+    await a.locator("[name=name]").fill("LAN");
+    await a.locator("[name=cidr]").fill("10.0.0.0/24");
+    await a.getByText("Speichern", { exact: true }).click();
+    await b
+      .getByText(name + " · LAN", { exact: true })
+      .first()
+      .waitFor({ timeout: 6000 });
+    assert.equal((await request(a, "PUT", "plan", before)).status(), 409);
+    const info = await (await request(a, "GET", "admin")).json();
+    const u = info.users.find((v: { label: string }) => v.label === name);
+    assert.equal(
+      (await request(a, "PATCH", "users", { ...u, access: "editor" })).status(),
+      200,
+    );
+    assert.equal((await request(b, "GET", "plan")).status(), 401);
+    await a.getByText("Team & Konto", { exact: true }).click();
+    await a
+      .locator("dialog")
+      .getByText("Lokale Kette prüfen", { exact: true })
+      .click();
+    await a.locator("dialog > code").filter({ hasText: "#" }).waitFor();
+    assert.ok((await verify(db)).signature);
+    await assert.rejects(db.query("DELETE FROM nk.audit WHERE false"), {
+      code: "42501",
+    });
+    assert.equal((await request(a, "POST", "logout", {})).status(), 200);
+    assert.equal((await request(a, "GET", "plan")).status(), 401);
+  } finally {
+    await browser.close();
+    await app.close();
+    await db.end();
+  }
+});

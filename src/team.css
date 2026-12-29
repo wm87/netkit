@@ -1,0 +1,113 @@
+.gate {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 20%, #2a3554, #101629);
+}
+.gate section {
+  width: min(420px, 92vw);
+  padding: 30px;
+}
+.gate .logo {
+  padding: 0 0 25px;
+}
+.gate h1 {
+  font-size: 22px;
+}
+.gate label,
+.gate a {
+  display: block;
+  margin: 18px 0;
+}
+.gate a {
+  color: var(--brand);
+  font-weight: 650;
+}
+.gate button {
+  width: 100%;
+}
+.offline {
+  position: fixed;
+  bottom: 15px;
+  right: 15px;
+  z-index: 6;
+  background: var(--ink);
+  color: var(--card);
+  border-radius: 8px;
+  padding: 12px;
+}
+aside dialog {
+  width: min(815px, 95vw);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--card);
+  color: var(--ink);
+  padding: 24px;
+  border: 0;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #12192e99;
+}
+aside dialog button {
+  width: auto;
+  color: var(--brand);
+  background: var(--soft);
+  padding: 10px;
+  height: auto;
+  justify-content: center;
+  flex: none;
+}
+dialog form,
+dialog summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+dialog form b {
+  flex: 1;
+  min-width: 100px;
+}
+dialog summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+dialog input,
+dialog select {
+  margin: 0;
+  height: 35px;
+  font: inherit;
+  width: auto;
+  max-width: 100%;
+}
+dialog input[type="checkbox"] {
+  display: inline-block;
+  vertical-align: middle;
+  accent-color: var(--brand);
+  height: 16px;
+  width: 16px;
+  margin-right: 6px;
+}
+dialog label {
+  flex: none;
+  max-width: 100%;
+}
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+dialog [role="alert"] {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  padding: 10px;
+}
+.readonly .controls,
+.readonly .actions .primary,
+.readonly .actions .restore,
+.readonly .detail .secondary {
+  display: none;
+}

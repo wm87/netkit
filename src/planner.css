@@ -1,0 +1,290 @@
+.lang {
+  font-size: 12px;
+  padding: 7px;
+  color: var(--brand);
+  background: var(--soft);
+}
+aside button {
+  height: 36px;
+  font-size: 13px;
+  margin: 1px 0;
+}
+aside .logo {
+  padding-block: 18px 4px;
+}
+aside h3 {
+  margin: 19px 14px 7px;
+  font-size: 10px;
+}
+nav {
+  padding-bottom: 18px;
+}
+aside {
+  scrollbar-width: thin;
+  scrollbar-color: #394467 #12192e;
+}
+.planner {
+  padding-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+.planner .primary,
+.planner .secondary,
+.actions button,
+.restore,
+.branch button,
+.controls button {
+  position: static;
+  font-size: 13px;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-height: 38px;
+  height: auto;
+}
+.actions,
+.controls,
+.branch,
+.item,
+.restore {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.actions,
+.branch {
+  flex-wrap: wrap;
+}
+.actions {
+  margin: 10px 0 16px;
+}
+.restore {
+  position: relative;
+  cursor: pointer;
+}
+.restore input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  height: 100%;
+}
+.restore:focus-within {
+  outline: 2px solid var(--brand);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.branch {
+  border-left: 3px solid var(--mint);
+  background: var(--bg);
+  border-radius: 8px;
+  margin-block: 7px;
+  padding: 12px;
+}
+.parent {
+  border-color: var(--brand);
+  background: var(--soft);
+}
+.branch span {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--sub);
+}
+.branch button,
+.controls button {
+  background: var(--card);
+  padding: 7px 10px;
+}
+.controls svg,
+.branch svg,
+.actions svg {
+  width: 16px;
+  height: 16px;
+}
+.inventory {
+  display: grid;
+  grid-template-columns: minmax(190px, 29%) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 24px;
+}
+.directory {
+  max-height: 600px;
+  overflow: auto;
+}
+.directory input {
+  margin: 0 0 10px;
+  font: inherit;
+}
+.directory button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 13px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.directory code {
+  display: block;
+  margin: 4px 0;
+}
+.directory button[aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--soft);
+}
+.item {
+  justify-content: space-between;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.item > div:first-child {
+  min-width: 0;
+}
+.item p {
+  font-size: 13px;
+}
+.grid,
+.engineering,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+}
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  margin-top: 20px;
+}
+.metrics div {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.metrics b {
+  display: block;
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.editor {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.editor .actions {
+  margin: 20px 0 0;
+}
+.empty {
+  text-align: center;
+  background: var(--bg);
+  padding: 32px 16px;
+  margin-top: 22px;
+  border-radius: 12px;
+}
+.empty h2 {
+  justify-content: center;
+  min-height: 40px;
+}
+.empty svg {
+  width: 36px;
+  height: 36px;
+  color: var(--brand);
+}
+@media (max-width: 760px) {
+  header .local {
+    font-size: 0;
+    gap: 0;
+  }
+  .inventory {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .directory {
+    max-height: 220px;
+  }
+  .planner h2 {
+    flex-wrap: wrap;
+  }
+  .item {
+    flex-wrap: wrap;
+  }
+  .branch code {
+    width: 100%;
+  }
+  .planner small {
+    font-size: 10px;
+  }
+  .branch {
+    gap: 5px;
+  }
+  .branch button {
+    padding: 6px;
+    font-size: 12px;
+  }
+}
+.actions .restore {
+  flex: 0 0 auto;
+}
+.vlans select {
+  width: 160px;
+  margin: 0;
+  font: inherit;
+  height: 36px;
+}
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0;
+}
+.matrix button {
+  background: var(--bg);
+  height: 32px;
+  font:
+    12px Jet,
+    monospace;
+}
+.matrix button.assigned {
+  background: var(--ice);
+  color: var(--green);
+}
+.matrix button.current,
+.matrix button:hover {
+  background: #6054ea;
+  color: white;
+}
+@media (max-width: 760px) {
+  .matrix {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .vlans .toolbar {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 1001px) and (max-height: 900px) {
+  aside button {
+    height: 31px;
+  }
+  aside h3 {
+    margin-block: 12px 5px;
+  }
+  nav {
+    padding-bottom: 8px;
+  }
+}
+@media (min-width: 1001px) and (max-height: 780px) {
+  aside button {
+    height: 28px;
+    font-size: 12px;
+  }
+  aside h3 {
+    margin-block: 9px 3px;
+  }
+  aside .logo {
+    padding-top: 10px;
+  }
+  aside .bottom {
+    padding-top: 6px;
+  }
+}

@@ -1,0 +1,46 @@
+name: Deploy NetKit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency: netkit-production
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: [self-hosted, linux, netkit-production]
+    timeout-minutes: 20
+    steps:
+      - name: Require successful CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" --jq .total_count)" -ge 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and rotate application
+        run: |
+          set -euo pipefail
+          docker build --pull -t "netkit:$GITHUB_SHA" .
+          test -r /etc/netkit/team.env
+          docker run --rm --env-file /etc/netkit/migrate.env "netkit:$GITHUB_SHA" node server/migrate.ts
+          previous="netkit-old-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if docker container inspect netkit-web >/dev/null 2>&1; then
+            docker rename netkit-web "$previous"
+            docker stop "$previous"
+          fi
+          rollback() {
+            docker rm -f netkit-web || true
+            if docker container inspect "$previous" >/dev/null 2>&1; then
+              docker rename "$previous" netkit-web
+              docker start netkit-web
+            fi
+          }
+          trap rollback ERR
+          docker run -d --name netkit-web --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges --env-file /etc/netkit/team.env -p 127.0.0.1:4180:4180 "netkit:$GITHUB_SHA"
+          curl --retry 10 --retry-connrefused --retry-delay 2 --fail --silent --show-error -H "Host: ${{ vars.NETKIT_HOST }}" http://127.0.0.1:4180/health
+          trap - ERR
+          if docker container inspect "$previous" >/dev/null 2>&1; then docker rm "$previous"; fi

@@ -1,0 +1,124 @@
+import { test, expect } from "@playwright/test";
+for (const width of [1440, 390])
+  test("Werkzeuge bei " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto(server.resolvedUrls.local[0]);
+    await expect(
+      page.getByText("192.168.1.255", { exact: true }),
+    ).toBeVisible();
+    await page.evaluate(() => globalThis.document.fonts.ready);
+    await page.screenshot({ path: "test-results/start" + width + ".png" });
+    await page.getByLabel("IP-Adresse", { exact: true }).fill("2001:db8::f/64");
+    await page.getByText("Berechnen", { exact: true }).click();
+    await expect(
+      page.getByText("2001:db8::/64", { exact: true }),
+    ).toBeVisible();
+    await page.getByLabel("Präfix (CIDR)").selectOption("0");
+    await expect(page.getByText("::/0", { exact: true })).toBeVisible();
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
+    await page.getByText("Exportieren").click();
+    const download = page.waitForEvent("download");
+    await page.getByText("Ergebnis als JSON").click();
+    expect((await download).suggestedFilename()).toContain(".json");
+    for (let i = 1; i < 9; i++) {
+      if (width < 1000) await page.getByLabel("Navigation umschalten").click();
+      await page.locator("nav button").nth(i).click();
+      await page.getByText("Berechnen", { exact: true }).click();
+      await expect(page.locator(".row").first()).toBeVisible();
+      await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
+    }
+  });
+import { preview } from "vite";
+let server;
+test.beforeAll(async () => {
+  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+});
+test.afterAll(async () => {
+  await server?.close();
+});
+test("Plan, backup, offline reload and PDF", async ({ page, context }) => {
+  await page.goto(server.resolvedUrls.local[0]);
+  const click = (label) =>
+    page
+      .getByRole("button", { name: label, exact: true })
+      .first()
+      .click({ timeout: 5000 });
+  const fill = async (values) => {
+    for (const [name, value] of Object.entries(values))
+      await page.locator('[name="' + name + '"]').fill(value);
+  };
+  await click("Subnetzbaum");
+  await click("Teilen");
+  await expect(page.getByText("192.168.1.128/25")).toBeVisible();
+  await click("Vereinen");
+  await click("Teilen");
+  await click("+ IPAM");
+  await fill({
+    site: "Berlin",
+    name: "Büro",
+    vlan: "12",
+    gateway: "192.168.1.1",
+  });
+  await click("Speichern");
+  await expect(page.getByText("Berlin · Büro", { exact: true })).toBeVisible();
+  await click("DHCP-Planer");
+  await click("+ Pool anlegen");
+  await fill({
+    first: "192.168.1.10",
+    last: "192.168.1.30",
+    exclude: "192.168.1.14-192.168.1.16",
+  });
+  await click("Speichern");
+  await expect(page.getByText("18", { exact: true })).toBeVisible();
+  await click("+ Adresse vergeben");
+  await fill({ name: "Gerät", ip: "192.168.1.20", mac: "00:11:22:33:44:55" });
+  await click("Speichern");
+  await expect(page.getByText("17", { exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/dhcp.png" });
+  const backup = page.waitForEvent("download");
+  await click("Sicherung");
+  const path = await (await backup).path();
+  page.on("dialog", (d) => d.accept());
+  await click("Löschen");
+  await expect(page.getByText("Noch keine Netze")).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(path);
+  await expect(page.getByText("Berlin · Büro", { exact: true })).toBeVisible();
+  await click("VLAN-Planer");
+  await page.screenshot({ path: "test-results/vlan.png", fullPage: true });
+  await page.locator(".matrix button").nth(12).click();
+  await expect(page.locator('[name="vlan"]')).toHaveValue("13");
+  await fill({ name: "Labor", cidr: "192.168.1.128/25" });
+  await click("Speichern");
+  await expect(page.getByText("Berlin · Labor", { exact: true })).toBeVisible();
+  await click("12");
+  await expect(page.getByText("Berlin · Büro", { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    await globalThis.navigator.serviceWorker.ready;
+  });
+  await click("Sprache wechseln");
+  await context.setOffline(true);
+  await page.reload();
+  await click("VLAN planner");
+  await expect(page.getByText("Berlin · Büro", { exact: true })).toBeVisible();
+  const pdf = page.waitForEvent("download", { timeout: 8000 });
+  await click("PDF");
+  await (await pdf).saveAs("test-results/report.pdf");
+  await click("Subnet planner");
+  await click("Export");
+  const long = page.waitForEvent("download", { timeout: 9000 });
+  await click("Export as PDF");
+  await (await long).saveAs("test-results/long.pdf");
+});
+test("Mobile engineering", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(server.resolvedUrls.local[0]);
+  for (let i = 9; i <= 15; i++) {
+    await page.getByLabel("Navigation umschalten").click();
+    await page.locator("nav button").nth(i).click();
+    if (i >= 13) {
+      await page.getByText("Berechnen", { exact: true }).click();
+      await expect(page.locator(".row").first()).toBeVisible();
+    }
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 360);
+  }
+});
