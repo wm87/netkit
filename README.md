@@ -3,7 +3,8 @@
 > [!IMPORTANT]
 > **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle, berufliche, organisatorische und produktive Nutzung sind untersagt. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
 
-[![Live-Demo öffnen](https://img.shields.io/badge/Live--Demo-Öffnen-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
+[![Einzelplatz-Demo öffnen](https://img.shields.io/badge/Einzelplatz-Demo-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
+[![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87-netkit-team.onrender.com/)
 
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%7C%2026-286442)](https://nodejs.org/)
@@ -14,27 +15,19 @@
 
 [Schnellstart](#schnellstart) · [Werkzeuge](#werkzeuge) · [Systemarchitektur](#systemarchitektur) · [Rollen](#rollen) · [Betriebshandbuch](docs/operations.md) · [GitHub Actions](#github-actions) · [Fehlerbehebung](#fehlerbehebung)
 
-## [Live-Demo im Browser öffnen ↗](https://wm87.github.io/netkit-demo/)
+## [Einzelplatz-Demo im Browser öffnen ↗](https://wm87.github.io/netkit-demo/)
 
 [![NetKit mit interaktivem Präfixregler, Netzwerkdetails und Adressraum. Durch Anklicken die Live-Demo öffnen.](docs/netkit.png)](https://wm87.github.io/netkit-demo/)
 
 **In einer Minute ausprobieren** – Öffne den DHCP-Planer und wähle **Berlin · Büro**. Der Pool zeigt 17 dynamische Adressen. Wechsle in den VLAN-Planer und öffne VLAN 14, um das IPv6-Netz des Labors zu sehen. Unter **IPAM → PDF** kannst du beide Standorte als Bericht herunterladen.
 
-Die [öffentliche Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
+Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
 
 ## Mehrbenutzer-Demo
 
-Die Team-Demo ist derzeit lokal verfügbar. Für das [Hosting auf Render Free](docs/team-demo.md#render-free) liegt ein [Blueprint](render.yaml) bereit. Nach der Anbindung an GitHub veröffentlicht Render neue Versionen von `main`, sobald die CI-Prüfungen erfolgreich abgeschlossen sind.
+**[Team-Demo im Browser öffnen ↗](https://wm87-netkit-team.onrender.com/)** · [Serverstatus und Version](https://wm87-netkit-team.onrender.com/health)
 
-### Lokaler Start
-
-Starte im Projektordner mit Docker und Compose v2 im Linux-Container-Modus die isolierte Team-Demo. Der erste Start baut das Image.
-
-```sh
-docker compose -f compose.demo.yml up -d --build --wait
-```
-
-**[Team-Demo auf diesem Rechner öffnen](http://127.0.0.1:4191/)** · [Status prüfen](http://127.0.0.1:4191/health) · [Server-Deployment vorbereiten](docs/team-demo.md)
+Alle Besucher teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Nach längerer Inaktivität kann der Start etwa eine Minute dauern. Beim Aufwachen, bei einem Neustart und bei jedem Deployment beginnt ein neuer Durchlauf.
 
 Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
 
@@ -49,7 +42,17 @@ Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzer
 
 **Alle 30 Minuten** startet für alle ein neuer Durchlauf. Der Countdown zeigt die verbleibende Zeit. Änderungen, zusätzliche Konten, Sitzungen, angepasste Rechte und das Demo-Audit verfallen. Die vier Startkonten sind gegen Sperren, Rollenwechsel und Passwortänderungen geschützt. Verwende ausschließlich fiktive Daten. Die Demo nutzt eine eigene flüchtige PostgreSQL-Instanz ohne AD, SSO oder externes Audit-Archiv. Der reguläre Teamserver bleibt getrennt.
 
-Beenden und alle Demo-Daten verwerfen mit `docker compose -f compose.demo.yml down -v`. Ein neuer Start stellt die Beispieldaten wieder her.
+### Lokaler Start
+
+Starte im Projektordner mit Docker und Compose v2 im Linux-Container-Modus die isolierte Team-Demo. Der erste Start baut das Image.
+
+```sh
+docker compose -f compose.demo.yml up -d --build --wait
+```
+
+**[Team-Demo auf diesem Rechner öffnen](http://127.0.0.1:4191/)** · [Status prüfen](http://127.0.0.1:4191/health) · [Betriebsanleitung](docs/team-demo.md)
+
+Lokal beenden und alle Demo-Daten verwerfen mit `docker compose -f compose.demo.yml down -v`. Ein neuer Start stellt die Beispieldaten wieder her.
 
 ## Betriebsmodus wählen
 
@@ -260,7 +263,8 @@ Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statische
 - **Lokal testen** – `npm run build:demo` erzeugt `.demo/`. Anschließend prüft `node scripts/demo.js` DHCP, VLAN, das Zurücksetzen nach einem Neuladen und den PDF-Export im Offlinebetrieb.
 - **Veröffentlichung wiederholen** – Unter Actions → NetKit CI → Run workflow den Branch `main` auswählen. Ein bereits veröffentlichter identischer Stand benötigt keinen zusätzlichen Commit.
 - **Zurückrollen** – Die fehlerhafte Änderung in einem neuen Commit auf `main` rückgängig machen. Damit durchläuft auch die Korrektur alle Prüfungen.
-- **Teamserver** – Die Veröffentlichung der Demo ändert keine Server, Datenbanken oder Zugangsdaten. Das Team-Deployment bleibt ein getrennter, manueller Workflow.
+- **Team-Demo** – Nach jedem Push auf `main` wartet Render auf die erfolgreichen GitHub-Checks und baut den [Docker-Dienst](render.yaml) in Frankfurt. Der [Statusendpunkt](https://wm87-netkit-team.onrender.com/health) zeigt unter `sandbox.release` die ausgelieferte Commit-ID. [Hosting und Reset](docs/team-demo.md#render-free)
+- **Regulärer Teamserver** – Für eigene persistente Datenbanken bleibt das Deployment ein getrennter, manueller Workflow.
 
 ## Entwicklung und Qualität
 
