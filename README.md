@@ -263,7 +263,7 @@ Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statische
 - **Lokal testen** – `npm run build:demo` erzeugt `.demo/`. Anschließend prüft `node scripts/demo.js` DHCP, VLAN, das Zurücksetzen nach einem Neuladen und den PDF-Export im Offlinebetrieb.
 - **Veröffentlichung wiederholen** – Unter Actions → NetKit CI → Run workflow den Branch `main` auswählen. Ein bereits veröffentlichter identischer Stand benötigt keinen zusätzlichen Commit.
 - **Zurückrollen** – Die fehlerhafte Änderung in einem neuen Commit auf `main` rückgängig machen. Damit durchläuft auch die Korrektur alle Prüfungen.
-- **Team-Demo** – Hostless baut und veröffentlicht automatisch jeden neuen Stand von `main`. GitHub Actions führt parallel die Tests aus und vergleicht anschließend den [öffentlichen Versionswert](https://wm87-netkit-team.hostless.app/health) mit dem erwarteten Build. Die Prüfung meldet Fehler, blockiert aber den Hostless-Build nicht. [Hosting und Reset](docs/team-demo.md#hostless-free)
+- **Team-Demo** – GitHub Actions gibt den aktuellen Commit auf `main` erst nach erfolgreichen Plattform-, Integrations- und Containerprüfungen für Hostless frei. Bei einem Deployment- oder Prüfungsfehler fordert der Workflow den letzten bestätigten Stand erneut an und prüft die Wiederherstellung. [Live-Status](https://wm87-netkit-team.hostless.app/health) · [Ablauf und Rollback](docs/team-demo.md#hostless-free)
 - **Ersatzinstanz** – Die [separate Render-Demo](https://wm87-netkit-team.onrender.com/) erhält nach erfolgreichen Tests denselben Quellstand. Sie hat einen eigenen Testbestand und kann nach Inaktivität eine Startminute benötigen.
 - **Regulärer Teamserver** – Für eigene persistente Datenbanken bleibt das Deployment ein getrennter, manueller Workflow.
 

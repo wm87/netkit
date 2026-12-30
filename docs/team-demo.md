@@ -45,9 +45,16 @@ Die [öffentliche Team-Demo](https://wm87-netkit-team.hostless.app/) verwendet e
 | Instanzen | Eine, ohne zusätzliches Laufwerk oder externe Datenbank |
 | Reset | Alle 1800 Sekunden ab Initialisierung und bei jedem Neustart |
 
-**Veröffentlichung prüfen.** Hostless startet den Build über „Auto-deploy on push“ parallel zu GitHub Actions. Der Job `verify-hostless` prüft nach den Tests die Team-Startseite und den [Datenbankstatus](https://wm87-netkit-team.hostless.app/health). Er vergleicht `sandbox.release` mit dem SHA-256-Wert aus `node scripts/demo-version.js` auf einem frischen Linux-Checkout. Der Wert beschreibt den Inhalt der Build-Dateien. Die Git-Commit-ID ist im Hostless-Deployment sichtbar.
+### Freigabe und automatischer Rollback
 
-Bei fehlgeschlagener Prüfung in Hostless unter **Deployments** den Commit und die Build-Protokolle kontrollieren. GitHub Actions meldet eine Abweichung, setzt den Hostless-Stand aber nicht automatisch zurück. Bei Bedarf dort die letzte funktionierende Version erneut bereitstellen. Dabei beginnt ein neuer Testdurchlauf.
+In Hostless bleibt **Auto-deploy on push** ausgeschaltet. Auf GitHub ist das Environment `hostless-team` ausschließlich für den Branch `main` freigegeben. Das Secret `HOSTLESS_TOKEN` braucht im zugehörigen Projekt nur `deployments:read` und `deployments:write`. Den Schlüssel vor Ablauf ersetzen und den alten Schlüssel anschließend widerrufen. Den Wert niemals ins Repository oder in Logs schreiben.
+
+1. Bei Push oder manuellem Start auf `main` wartet `deploy-hostless` auf `platform`, `verify` und `team-demo-check`. Testfehler lassen den laufenden Stand unangetastet. Ein neuer Push bricht einen laufenden Release auf main nicht ab. Bei mehreren wartenden Läufen hat der neueste Stand Vorrang.
+2. Der Job bestimmt den letzten erfolgreichen Commit aus der GitHub-Deploymenthistorie des Environments. Für die Ersteinrichtung gilt der geprüfte Stand `354f863`. Vor dem Wechsel müssen die laufende Version und der Rückfallpunkt übereinstimmen. Bei einer Abweichung oder einem veralteten main-Stand stoppt der Job.
+3. Der Job beauftragt [Hostless](https://docs.hostless.cloud/app/deployments) mit der vollständigen getesteten Commit-ID und prüft den Deploymentstatus. Drei aufeinanderfolgende HTTPS-Prüfungen müssen den [Datenbankstatus](https://wm87-netkit-team.hostless.app/health), die erwartete Version, die Team-Startseite und den anonymen Sitzungsendpunkt bestätigen. Der Versionswert ist ein SHA-256-Wert der Build-Dateien aus `node scripts/demo-version.js` auf Linux.
+4. Bei einem Fehler oder Timeout nach dem Freigabeversuch fordert der Job den vorherigen Commit mit den aktuellen Hostless-Einstellungen erneut an. Nach der gleichen Prüfung meldet er `Verified rollback`. Der Lauf bleibt rot, damit der Fehler sichtbar bleibt. Bei `ROLLBACK UNCONFIRMED` die Deploymenthistorie und Logs in Hostless prüfen, bei Bedarf den zuletzt funktionierenden Commit manuell bereitstellen und den Live-Status prüfen.
+
+Der Rollback gilt für den Release-Vorgang. Er stellt keine Testdaten oder früheren Plattform-Einstellungen wieder her. Ein Ausfall der API, ein abgelaufener Schlüssel, ein manueller Abbruch oder eine Störung des Runners können die Wiederherstellung verhindern. Die separate Render-Instanz hat einen eigenen Datenbestand.
 
 ## Render Free
 
