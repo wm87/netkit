@@ -7,6 +7,7 @@
 [![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87-netkit-team.hostless.app/)
 
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)
+[![NetKit macOS](https://github.com/wm87/netkit/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/macos.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%7C%2026-286442)](https://nodejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)](https://www.postgresql.org/docs/18/)
 [![UI](https://img.shields.io/badge/UI-DE%20%7C%20EN-6054ea)](#werkzeuge)
@@ -291,7 +292,7 @@ Der CI-Server endet mit dem Job. Für den Dauerbetrieb installiert der manuelle 
 
 ### Veröffentlichung der Demo
 
-Bei jedem Push auf `main` prüft [NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml) die neue Version. Wenn die Jobs für Linux, Windows und macOS erfolgreich sind, veröffentlicht der Job **Publish live demo** den getesteten Browser-Build auf [GitHub Pages](https://wm87.github.io/netkit-demo/). Pull Requests und andere Branches starten keine Veröffentlichung.
+Bei jedem Push auf `main` prüft [NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml) die neue Version. Nach erfolgreichen Windows- und Linux-Prüfungen einschließlich Browser- und PostgreSQL-Tests veröffentlicht **Publish live demo** den getesteten Build auf [GitHub Pages](https://wm87.github.io/netkit-demo/). Hostless wartet zusätzlich auf den Docker-Test mit vier Rollen und automatischem Reset. Der separate [macOS-Workflow](https://github.com/wm87/netkit/actions/workflows/macos.yml) prüft Tests, Typen und Build unabhängig. Wartezeiten und Fehler auf macOS blockieren die Demos nicht. Pull Requests und andere Branches starten keine Veröffentlichung.
 
 ```mermaid
 flowchart LR

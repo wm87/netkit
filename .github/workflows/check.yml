@@ -7,13 +7,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   platform:
-    name: Node 24 / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: Node 24 / windows-latest
+    runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
