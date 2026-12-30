@@ -285,7 +285,7 @@ Audit-Details enthalten historische Netzdaten. Das Prüfungsrecht entsprechend r
 
 [CI-Läufe](https://github.com/wm87/netkit/actions/workflows/check.yml) · [Manuelles Deployment](https://github.com/wm87/netkit/actions/workflows/deploy.yml)
 
-Bei Push und Pull Request starten Jobs für Windows, macOS und Linux. Linux startet zusätzlich einen temporären PostgreSQL-Dienst, den echten Teamserver und zwei getrennte Browserprofile. Das Build-Artefakt steht bei erfolgreichem Linux-Job 14 Tage zum Download bereit.
+Bei Push und Pull Request starten Jobs für Windows, macOS 15 (Apple Silicon) und Linux. Linux startet zusätzlich einen temporären PostgreSQL-Dienst, den echten Teamserver und getrennte Browserprofile für Rollen-, Freigabe- und Synchronisationstests. Das Build-Artefakt steht bei erfolgreichem Linux-Job 14 Tage zum Download bereit.
 
 Der CI-Server endet mit dem Job. Für den Dauerbetrieb installiert der manuelle Workflow das geprüfte Image auf einem separat bereitgestellten Linux-Host mit eigenem Runner. Details und Voraussetzungen stehen im [Deployment-Kapitel](docs/operations.md#deployment).
 
