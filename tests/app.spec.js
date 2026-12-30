@@ -1,4 +1,41 @@
 import { test, expect } from "@playwright/test";
+test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
+  await page.goto(server.resolvedUrls.local[0] + "#suite");
+  const suite = page.locator(".suite");
+  const click = (name) =>
+    suite
+      .getByRole("button", { name, exact: true })
+      .first()
+      .click({ timeout: 5000 });
+  await click("Plan berechnen");
+  await expect(suite.locator("tbody tr")).toHaveCount(6);
+  await expect(suite.locator("tbody")).toContainText("2001:db8:40::/64");
+  await page.screenshot({ path: "test-results/suite.png", fullPage: true });
+  for (const name of [
+    "XLSX",
+    "JSON",
+    "CSV",
+    "YAML",
+    "NetBox",
+    "phpIPAM",
+    "PDF",
+    "Standort-PDFs · ZIP",
+  ]) {
+    const pending = page.waitForEvent("download", { timeout: 10000 });
+    await click(name);
+    await (await pending).saveAs("test-results/suite-" + name.split(" ")[0]);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
+  await click("Freigabe beantragen");
+  await click("Freigaben · 6");
+  await click("Alle freigeben");
+  await click("IPAM · 6");
+  await expect(suite.locator("tbody")).toContainText("Freigegeben");
+  await page.reload();
+  await click("Änderungen");
+  await expect(suite.locator("details")).toHaveCount(12);
+});
 for (const width of [1440, 390])
   test("Werkzeuge bei " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 960 });
@@ -112,10 +149,10 @@ test("Plan, backup, offline reload and PDF", async ({ page, context }) => {
 test("Mobile engineering", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(server.resolvedUrls.local[0]);
-  for (let i = 9; i <= 15; i++) {
+  for (let i = 9; i <= 16; i++) {
     await page.getByLabel("Navigation umschalten").click();
     await page.locator("nav button").nth(i).click();
-    if (i >= 13) {
+    if (i >= 14) {
       await page.getByText("Berechnen", { exact: true }).click();
       await expect(page.locator(".row").first()).toBeVisible();
     }

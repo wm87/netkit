@@ -20,7 +20,7 @@ import {
   verify,
 } from "./db.ts";
 import { directory, loginUrl, callback, role, type Identity } from "./auth.ts";
-import { validate, type Plan } from "../src/plan.ts";
+import { validate, transition, type Plan } from "../src/plan.ts";
 import { archive } from "./archive.ts";
 import { demoAccounts } from "../src/demo-accounts.ts";
 class Failure extends Error {
@@ -327,7 +327,7 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     const body = z
       .object({ revision: z.uuid(), plan: z.unknown() })
       .parse(req.body);
-    const plan = (() => {
+    const proposed = (() => {
       try {
         return validate(body.plan);
       } catch {
@@ -340,6 +340,18 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
         await c.query("SELECT revision,plan FROM nk.inventory FOR UPDATE")
       ).rows[0];
       if (before.revision !== body.revision) fail(409);
+      const plan = (() => {
+        try {
+          return transition(
+            before.plan,
+            proposed,
+            actor.id,
+            actor.rights.includes("manage"),
+          );
+        } catch {
+          return fail(403);
+        }
+      })();
       const old = new Map((before.plan as Plan).nets.map((n) => [n.id, n]));
       const changed = plan.nets.filter(
         (n) => !isDeepStrictEqual(old.get(n.id), n),

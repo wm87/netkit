@@ -136,7 +136,7 @@ export function network(input: string, fallback?: number) {
   };
 }
 type Net = ReturnType<typeof network>;
-function cover(lo: bigint, hi: bigint, bits: number) {
+export function cover(lo: bigint, hi: bigint, bits: number) {
   const out: string[] = [];
   while (lo <= hi) {
     let step = 1n,

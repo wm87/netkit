@@ -17,6 +17,8 @@ import { download, saveFile } from "./report";
 import { Vlans } from "./Vlans";
 import { api, demo, team, useAccount } from "./Team";
 import { example } from "./example";
+import { Suite } from "./Suite";
+import { transition } from "./plan";
 
 type Snapshot = { revision: string; plan: Plan };
 const key = "netkit.inventory.v1";
@@ -108,7 +110,13 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
     if (!snapshot || busy) return;
     lock(true);
     try {
-      const next = { revision: crypto.randomUUID(), plan: validate(input) };
+      const checked = validate(input);
+      const next = {
+        revision: crypto.randomUUID(),
+        plan: team
+          ? { ...checked, changes: undefined }
+          : transition(plan, checked, "local", true),
+      };
       if (demo) {
         sessionPlan = next;
         set(next);
@@ -145,7 +153,7 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
     const nets = plan.nets.some((x) => x.id === n.id)
       ? plan.nets.map((x) => (x.id === n.id ? n : x))
       : [...plan.nets, n];
-    void commit({ version: 1, nets }, n.id);
+    void commit({ ...plan, nets }, n.id);
   }
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -343,6 +351,20 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
         </p>
       </section>
     );
+  if (id === 16)
+    return (
+      <>
+        {error && <p role="alert">{error}</p>}
+        {snapshot && (
+          <Suite
+            plan={plan}
+            writable={!!writable && !busy}
+            manage={!team || !!account?.rights.includes("manage")}
+            commit={commit}
+          />
+        )}
+      </>
+    );
   return (
     <section className={writable ? "planner" : "planner readonly"}>
       <h2>
@@ -461,6 +483,11 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
                     [
                       n.name,
                       n.site,
+                      n.tenant,
+                      n.vrf,
+                      n.floor,
+                      n.building,
+                      n.delegate,
                       n.cidr,
                       n.vlan,
                       n.gateway,
@@ -486,6 +513,13 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
                     >
                       {n.site} · {n.name}
                       <code>{n.cidr}</code>VLAN {n.vlan || "–"}
+                      {n.state && (
+                        <code>
+                          {[n.tenant, n.vrf, n.state, n.until]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </code>
+                      )}
                     </button>
                   ))}
               </div>

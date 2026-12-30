@@ -21,7 +21,47 @@
 
 **In einer Minute ausprobieren** – Öffne den DHCP-Planer und wähle **Berlin · Büro**. Der Pool zeigt 17 dynamische Adressen. Wechsle in den VLAN-Planer und öffne VLAN 14, um das IPv6-Netz des Labors zu sehen. Unter **IPAM → PDF** kannst du beide Standorte als Bericht herunterladen.
 
-Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 16 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
+Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 17 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
+
+## Subnetting Suite
+
+**[Direkt zur Einzelplatz-Suite](https://wm87.github.io/netkit-demo/#suite)** · **[Im Team ausprobieren](https://wm87-netkit-team.hostless.app/#suite)** · [Rechenkern](src/subnets.ts) · [Testfälle](tests/suite.test.js)
+
+[![NetKit Subnetting Suite mit Dual-Stack-Bedarf, Adressvergabe und Wachstumsreserve](docs/subnetting.png)](https://wm87.github.io/netkit-demo/#suite)
+
+**Erster Test** – Öffne die Suite und klicke auf **Plan berechnen**. In einem leeren Adressraum erzeugen drei Wiederholungen ab VLAN 100 jeweils ein IPv4-Netz mit 126 nutzbaren Adressen und ein IPv6-/64. Ändere das Wachstum auf 10 %. Für 132 benötigte IPv4-Adressen wächst jedes /25 auf /24. Der feste IPv6-Präfix bleibt gleich. Die Vorschau verändert den Bestand erst bei der Übernahme.
+
+| Bereich | Bedienung und Berechnung |
+|---|---|
+| A · Bedarf | Wähle Hosts, Anzahl Netze, Präfixlänge, Netzwerkbits, Hostbits oder Anzahl der /64-Netze. Der Rechner rundet den Bedarf mit 0–1.000 % Reserve auf und ermittelt den kleinsten passenden Block. Bei IPv4 sind /31 für zwei Endpunkte und /32 für eine Einzeladresse vorgesehen. Für reguläre LANs die gewünschte Gateway-Adresse im Hostbedarf mitzählen. |
+| B · IPv6 | **Hierarchie & VLSM** gruppiert IPv6-Bedarfe nach Standort, Gebäude und Etage. Der Rechner platziert große Blöcke zuerst und zeigt die übergeordneten Präfixe. Nur die zugewiesenen Teilnetze belegen IPAM. Die optionale Ausrichtung auf vier Bit erweitert Präfixe bis einschließlich /126. /127 und /128 bleiben erhalten. Delegation dokumentiert den Empfänger. SLAAC prüft die übliche /64-Länge, keine Router-Konfiguration. Für Präfixe zwischen Hex-Grenzen erscheinen mehrere Reverse-Zonen. |
+| C · Tabelle | Die horizontal scrollbare Tabelle enthält 27 Spalten, darunter beide Masken, nutzbare Grenzen, IPv4-Broadcast, Kapazität, Gateway-Vorschlag, VLAN, Standort, Ablauf und Konflikte. Der Vorschlag belegt keine Adresse. Die Anzeige blättert in 50er-Schritten. Exporte enthalten sämtliche gefilterten Zeilen. |
+| D · Adressraum | Die Leiste zeigt Bestand, Entwurf und freien Raum. Mit **+** in eine Hälfte zoomen, mit **− Zoom** zurückgehen. Entwurf auf einen ausreichend großen freien CIDR-Block ziehen oder beide nacheinander anklicken. Der Regler simuliert eine Größenänderung mit Konfliktprüfung. Die Bitansicht trennt Netz- und Hostteil farblich. Fragmentierung ist der Anteil des freien Raums außerhalb der größten zusammenhängenden Lücke. |
+| E · IPAM | **First Fit** nimmt die erste passende ausgerichtete Adresse, **Best Fit** die kleinste passende Lücke. Beide Ergebnisse werden verglichen. Die Defragmentierung simuliert ein dichteres Packen und zeigt Verschiebungen nur bei größerer zusammenhängender Lücke. Netze mit Hosts, Pools, Gateways, DNS, Delegation oder offenen Anträgen bleiben fest. |
+| F · Austausch | XLSX enthält Textzellen für exakte IPv6-Werte, CSV bietet eine Spaltenwahl. PDF dokumentiert Netzdetails, Hosts und Pools. ZIP erzeugt ein PDF je Standort. JSON sichert das NetKit-Planformat, YAML 1.2 nutzt die JSON-kompatible Flussschreibweise. Alle Dateien entstehen im Browser. |
+
+### Gemischte Bedarfe eingeben
+
+Unter **Berechnen nach → Hierarchie & VLSM** steht pro Zeile ein Netzpaar. Die acht Felder sind Name, IPv4, IPv6, Standort, Gebäude, Etage, VLAN und Delegationsempfänger. Eine leere IP-Spalte überspringt die betreffende Familie.
+
+```text
+Office;120;/64;Campus;A;1;100
+Distribution;30;64x16;Campus;A;2;101;Router A
+Transit;/31;/127;Campus;B;1;102
+Loopback;/32;/128;Campus;B;1;103
+```
+
+`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite erzeugt bis zu 1.024 Teilnetze je Familie pro Durchlauf. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
+
+### Freigabe und Grenzen des Datenmodells
+
+1. Mit Schreibrecht einen Entwurf berechnen und **Freigabe beantragen** wählen. Anträge reservieren Platz. In der öffentlichen Team-Demo sind Änderungen für alle sichtbar. Bei bereits belegten VLANs einen eigenen fiktiven Standort verwenden.
+2. Unter **Freigaben** mit Verwaltungsrecht einzeln entscheiden oder alle offenen Anträge freigeben. Direkte Freigabe ist lokal und mit Verwaltungsrecht möglich. Der Server prüft den Übergang unter der Revisionssperre. Der bisherige IPAM-Editor unterstützt weiterhin direkte Einträge ohne Suite-Workflow.
+3. **Änderungen** zeigt die letzten 100 Netzänderungen. Das Team-Audit führt die separate Prüfkette. Das Ablaufdatum gilt einschließlich des gewählten UTC-Tages. Abgelaufene Einträge bleiben abrufbar und geben Adresse und VLAN bei der nächsten Berechnung frei.
+
+Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfung. Leere Felder bezeichnen den Standardkontext. Die Tabelle kennzeichnet Überschneidungen in anderen Kontexten. Bestehende reine IPAM-Einträge ohne Kontext oder Workflow dürfen weiterhin in verschiedenen Standorten dieselben Adressen führen. Der Team-Bestand hat gemeinsame Leserechte. Mandant und VRF bieten **keine Zugriffstrennung**.
+
+**Datenaustausch** – Die JSON-Auswahl liest NetKit-Pläne, [NetBox-Präfixe](https://netboxlabs.com/docs/netbox/v4.2/models/ipam/prefix/) und [phpIPAM-Subnetze](https://www.phpipam.net/api/api_documentation/) als Vorschau mit neuen IDs. Zur vollständigen Wiederherstellung einer NetKit-Sicherung den Import im IPAM verwenden. Die Fremdformate liefern JSON-Listen mit Präfix und Beschreibung für NetBox bzw. Subnetz, Maske, Beschreibung und konfigurierbarer `sectionId` für phpIPAM. Vor der Übernahme im Zielsystem lokale IDs für Mandanten, VRFs und VLANs zuordnen und das jeweilige API-Schema prüfen. Für phpIPAM jeden Eintrag einzeln übertragen. Die Suite kontaktiert keine externen IPAM-Server. Die öffentliche Team-Demo begrenzt Anfragen auf 128.000 Byte. Für größere Testpläne die Einzelplatzversion verwenden.
 
 ## Mehrbenutzer-Demo
 
@@ -138,7 +178,11 @@ IPv4 reserviert bis einschließlich /30 die Netz- und Broadcast-Adresse. /31 set
 flowchart TB
   subgraph Browser
     UI["React 19 · TypeScript · DE / EN"]
-    UI --> Calc["16 Werkzeuge · BigInt · IP-Validierung"]
+    UI --> Calc["17 Werkzeuge · BigInt · IP-Validierung"]
+    Calc --> Suite["Dual Stack · VLSM · freie Intervalle"]
+    Suite --> Review["Vorschau · Konflikte · Freigabe"]
+    Review --> PlanCheck["Planvalidierung · Revision · Änderungshistorie"]
+    Suite --> Reports["XLSX · CSV · PDF · ZIP · JSON · YAML"]
     UI --> Export["Lokaler Export · PDF / CSV / JSON"]
     UI -->|Demo| Memory["Fiktiver Bestand im Arbeitsspeicher"]
     UI -->|Einzelplatz| Local[("IndexedDB")]

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t, fmt } from "./language";
 import type { Segment } from "./plan";
+import { scope, expired } from "./plan";
 export function Vlans({
   nets,
   current,
@@ -14,7 +15,10 @@ export function Vlans({
 }) {
   const [page, go] = useState(Math.floor((Number(current.vlan || 1) - 1) / 64));
   const site = nets.filter(
-    (n) => n.site.toLowerCase() === current.site.toLowerCase(),
+    (n) =>
+      !expired(n) &&
+      scope(n) === scope(current) &&
+      n.site.toLowerCase() === current.site.toLowerCase(),
   );
   const used = new Map<number, Segment[]>();
   for (const n of site)

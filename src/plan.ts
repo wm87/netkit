@@ -17,10 +17,29 @@ const pool = z.strictObject({
 });
 export const schema = z.strictObject({
   version: z.literal(1),
+  changes: z
+    .array(
+      z.strictObject({
+        at: required,
+        by: required,
+        id: required,
+        from: z.string().max(1200),
+        to: z.string().max(1200),
+      }),
+    )
+    .max(100)
+    .optional(),
   nets: z.array(
     z.strictObject({
       id: required,
       site: required,
+      tenant: field.optional(),
+      vrf: field.optional(),
+      building: field.optional(),
+      floor: field.optional(),
+      delegate: field.optional(),
+      until: z.iso.date().optional(),
+      state: z.enum(["pending", "approved"]).optional(),
       name: required,
       cidr: required,
       vlan: field,
@@ -159,6 +178,18 @@ export function inspect(s: Segment) {
     next: next <= a.end - pad ? a.show(next) : "",
   };
 }
+export function scope(s: { tenant?: string; vrf?: string }) {
+  return JSON.stringify([
+    s.tenant?.trim() || "",
+    s.vrf?.trim() || "",
+  ]).toLowerCase();
+}
+export function expired(
+  s: Segment,
+  today = new Date().toISOString().slice(0, 10),
+) {
+  return !!s.until && s.until < today;
+}
 export function validate(data: unknown) {
   const result = schema.safeParse(data);
   if (!result.success)
@@ -182,8 +213,9 @@ export function validate(data: unknown) {
     s.cidr = a.cidr;
     check(!ids.has(s.id), "Doppelte Netz-ID.", "Duplicate network ID.");
     ids.add(s.id);
+    if (expired(s)) continue;
     if (s.vlan) {
-      const key = site + "|" + s.vlan + "|" + a.bits;
+      const key = JSON.stringify([scope(s), site, s.vlan, a.bits]);
       check(
         /^[1-9]\d{0,3}$/.test(s.vlan) && +s.vlan <= 4094 && !vlans.has(key),
         "VLAN 1–4094 je Standort und IP-Version eindeutig vergeben.",
@@ -191,7 +223,7 @@ export function validate(data: unknown) {
       );
       vlans.add(key);
     }
-    const key = site + "|" + a.bits;
+    const key = JSON.stringify([scope(s), site, a.bits]);
     const list = groups.get(key) ?? [];
     list.push(a);
     groups.set(key, list);
@@ -200,11 +232,94 @@ export function validate(data: unknown) {
     nets.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     check(
       nets.every((n, i) => !i || n.start > nets[i - 1].end),
-      "Netze am Standort überschneiden sich.",
-      "Overlapping networks at this site.",
+      "Netze im selben Mandanten und VRF überschneiden sich.",
+      "Overlapping networks in the same tenant and VRF.",
     );
   }
+  // Legacy sites may have independent, overlapping address spaces.
+  // A managed prefix must also be unique across sites in its routing scope.
+  const domains = new Map<string, { end: bigint; managedEnd: bigint }>();
+  for (const { s, a } of result.data.nets
+    .filter((s) => !expired(s))
+    .map((s) => ({ s, a: network(s.cidr) }))
+    .sort((x, y) => Number(x.a.start - y.a.start))) {
+    const key = scope(s) + a.bits,
+      d = domains.get(key) ?? { end: -1n, managedEnd: -1n };
+    const managed = !!(s.state || s.tenant || s.vrf);
+    check(
+      a.start > (managed ? d.end : d.managedEnd),
+      "Konflikt im selben Mandanten und VRF: " + s.cidr,
+      "Tenant and VRF conflict: " + s.cidr,
+    );
+    if (a.end > d.end) d.end = a.end;
+    if (managed) d.managedEnd = a.end;
+    domains.set(key, d);
+  }
   return result.data;
+}
+function summary(n?: Segment) {
+  return n
+    ? [
+        n.cidr,
+        n.site,
+        n.name,
+        n.tenant,
+        n.vrf,
+        n.building,
+        n.floor,
+        n.vlan,
+        n.gateway,
+        n.dns,
+        n.hosts.length,
+        n.pools.length,
+        n.delegate,
+        n.until,
+        n.state,
+      ]
+        .join(" · ")
+        .slice(0, 1200)
+    : "";
+}
+export function transition(
+  previous: Plan,
+  next: Plan,
+  by: string,
+  manage: boolean,
+) {
+  const old = new Map(previous.nets.map((n) => [n.id, n])),
+    fresh = new Map(next.nets.map((n) => [n.id, n]));
+  const changes = [...(previous.changes ?? [])],
+    at = new Date().toISOString();
+  for (const id of new Set([...old.keys(), ...fresh.keys()])) {
+    const a = old.get(id),
+      b = fresh.get(id);
+    const changed =
+      JSON.stringify(a && validateSingle(a)) !==
+      JSON.stringify(b && validateSingle(b));
+    const from = summary(a),
+      to = summary(b);
+    if (!manage) {
+      if (a?.state === "pending" && changed) throw Error("Pending");
+      if (
+        (b?.state === "approved" || a?.state === "approved") &&
+        JSON.stringify(a && { ...validateSingle(a), hosts: [], pools: [] }) !==
+          JSON.stringify(b && { ...validateSingle(b), hosts: [], pools: [] })
+      )
+        throw Error("Approval required");
+      if (
+        b &&
+        !b.state &&
+        (b.tenant || b.vrf || b.until || b.delegate || b.building || b.floor) &&
+        from !== to
+      )
+        throw Error("Request approval");
+    }
+    if (changed) changes.push({ at, by, id, from, to });
+  }
+  return { ...next, changes: changes.slice(-100) };
+}
+function validateSingle(n: Segment) {
+  return schema.shape.nets.element.parse(n);
 }
 export function inventoryRows(plan: Plan): Rows {
   const rows: Rows = [];

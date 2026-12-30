@@ -260,6 +260,16 @@ function catalogue() {
       ],
       ["-3", "-24", "20", "0.35", "2", "0.5", "4", "0.1", "0", "3"],
     ],
+    [
+      "Subnetting Suite",
+      Network,
+      t(
+        "IPv4 und IPv6 gemeinsam planen, vergleichen und ins IPAM übernehmen.",
+        "Plan and compare IPv4 and IPv6 networks and save them in IPAM.",
+      ),
+      [],
+      [],
+    ],
   ] satisfies [string, typeof Network, string, string[], string[]][];
 }
 const examples = ["192.168.1.42/24", "2001:db8:abcd:12::1/64"];
@@ -413,8 +423,13 @@ type Entry = { id: number; values: string[] };
 function App() {
   const [lang, change] = useState(english);
   const tools = catalogue();
-  const custom = (entryId: number) => entryId >= 9 && entryId <= 12;
-  const [entry, save] = useState<Entry>({ id: 0, values: [examples[0]] });
+  const custom = (entryId: number) =>
+    entryId === 16 || (entryId >= 9 && entryId <= 12);
+  const [entry, save] = useState<Entry>(
+    location.hash === "#suite"
+      ? { id: 16, values: [] }
+      : { id: 0, values: [examples[0]] },
+  );
   const { id, values } = entry;
   const [draft, edit] = useState(values);
   const [inlinePrefix, setInlinePrefix] = useState(false);
@@ -499,7 +514,7 @@ function App() {
         ? "Export"
         : "Help",
   );
-  const [raw, pre] = draft[0].split("/");
+  const [raw, pre] = (draft[0] ?? "").split("/");
   const v6 = raw.includes(":"),
     max = v6 ? 128 : 32;
   const p =
@@ -530,30 +545,35 @@ function App() {
           </Btn>
         </div>
         <nav>
-          {tools.map(([name, Icon], i) => (
-            <div key={name}>
-              {[0, 3, 6, 9, 13].includes(i) && (
-                <h3>
-                  {i === 0
-                    ? t("Netzwerk", "Network")
-                    : i === 3
-                      ? t("CIDR & Bereiche", "CIDR & ranges")
-                      : i === 6
-                        ? t("Konverter", "Converters")
-                        : i === 9
-                          ? t("Planung", "Planning")
-                          : t("Technik", "Engineering")}
-                </h3>
-              )}
-              <button
-                aria-current={i === id ? "page" : undefined}
-                onClick={() => load({ id: i, values: tools[i][4] })}
-              >
-                <Icon />
-                {name}
-              </button>
-            </div>
-          ))}
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 10, 11, 12, 13, 14, 15].map(
+            (i) => {
+              const [name, Icon] = tools[i];
+              return (
+                <div key={name}>
+                  {[0, 3, 6, 9, 13].includes(i) && (
+                    <h3>
+                      {i === 0
+                        ? t("Netzwerk", "Network")
+                        : i === 3
+                          ? t("CIDR & Bereiche", "CIDR & ranges")
+                          : i === 6
+                            ? t("Konverter", "Converters")
+                            : i === 9
+                              ? t("Planung", "Planning")
+                              : t("Technik", "Engineering")}
+                    </h3>
+                  )}
+                  <button
+                    aria-current={i === id ? "page" : undefined}
+                    onClick={() => load({ id: i, values: tools[i][4] })}
+                  >
+                    <Icon />
+                    {name}
+                  </button>
+                </div>
+              );
+            },
+          )}
         </nav>
         <div className="bottom">
           {team ? <Account /> : <Pwa />}

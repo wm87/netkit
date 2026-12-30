@@ -96,7 +96,8 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       access: "viewer",
     });
     assert.equal(created.status(), 200);
-    await login(b, name, (await created.json()).password);
+    const password = (await created.json()).password;
+    await login(b, name, password);
     await b.locator(".planner .actions:visible").waitFor();
     assert.equal((await request(b, "PUT", "plan", before)).status(), 403);
     assert.equal((await request(b, "GET", "admin")).status(), 403);
@@ -123,6 +124,39 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       200,
     );
     assert.equal((await request(b, "GET", "plan")).status(), 401);
+    const editor = await browser.newPage();
+    await login(editor, name, password);
+    const draft = await (await request(editor, "GET", "plan")).json();
+    const subnet = {
+      id: name,
+      name,
+      site: name,
+      tenant: name,
+      vrf: "blue",
+      cidr: "2001:db8:40::/64",
+      vlan: "2",
+      dns: "",
+      gateway: "",
+      pools: [],
+      hosts: [],
+      state: "approved",
+    };
+    draft.plan.nets.push(subnet);
+    assert.equal((await request(editor, "PUT", "plan", draft)).status(), 403);
+    subnet.state = "pending";
+    const createdPlan = await request(editor, "PUT", "plan", draft);
+    assert.equal(createdPlan.status(), 200);
+    const approval = await createdPlan.json();
+    approval.plan.nets.at(-1).state = "approved";
+    assert.equal(
+      (await request(editor, "PUT", "plan", approval)).status(),
+      403,
+    );
+    const approved = await request(a, "PUT", "plan", approval);
+    assert.equal(approved.status(), 200);
+    assert.equal((await approved.json()).plan.changes.at(-1).id, name);
+    assert.equal((await request(a, "PUT", "plan", approval)).status(), 409);
+    await editor.close();
     await a.getByText("Team & Konto", { exact: true }).click();
     await a
       .locator("dialog")

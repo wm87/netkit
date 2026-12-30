@@ -29,6 +29,10 @@ try {
   if (env.CAPTURE) await page.screenshot({ path: "docs/netkit.png" });
   const click = (label) =>
     page.getByRole("button", { name: label, exact: true }).first().click();
+  await click("Subnetting Suite");
+  await click("Plan berechnen");
+  await expect(page.locator(".suite tbody tr")).toHaveCount(6);
+  if (env.CAPTURE) await page.screenshot({ path: "docs/subnetting.png" });
   await click("DHCP-Planer");
   await expect(page.getByText("17", { exact: true })).toBeVisible();
   await click("VLAN-Planer");

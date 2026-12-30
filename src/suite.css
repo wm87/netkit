@@ -1,0 +1,192 @@
+.suite strong {
+  font:
+    600 14px Inter,
+    sans-serif;
+  letter-spacing: normal;
+}
+.suite .need strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.suite .sim strong {
+  font:
+    600 18px Jet,
+    monospace;
+}
+.suite select {
+  font:
+    500 14px Inter,
+    sans-serif;
+  padding-inline: 9px;
+}
+.suite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.suite section {
+  padding-block: 8px 20px;
+}
+.suite .inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.suite .line,
+.suite .chips,
+.suite .tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.suite .line label {
+  flex: 1 1 190px;
+}
+.suite .chips,
+.suite .scroll {
+  max-height: 340px;
+  overflow: auto;
+}
+.suite button {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  background: var(--card);
+  max-width: 100%;
+}
+.suite button:is(:hover, [aria-pressed="true"]) {
+  background: var(--soft);
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.suite button.run {
+  background: #574bdc;
+  color: white;
+  border-color: #574bdc;
+  padding: 14px 20px;
+}
+.suite button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.suite .tick input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.suite textarea,
+.suite .bits {
+  font:
+    13px/1.7 Jet,
+    monospace;
+}
+.suite details {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.suite summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+.suite details[open] summary {
+  margin-bottom: 14px;
+}
+.suite .need,
+.suite .sim {
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  flex: 1 1 260px;
+  font-size: 13px;
+}
+.suite progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--brand);
+  margin-top: 8px;
+}
+.suite table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font:
+    13px Jet,
+    monospace;
+  white-space: nowrap;
+}
+.suite :is(td, th) {
+  border-bottom: 1px solid var(--line);
+  padding: 12px;
+  text-align: left;
+  background: var(--card);
+}
+.suite th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.suite tr > :nth-child(2) {
+  position: sticky;
+  left: 0;
+  color: var(--brand);
+  box-shadow: 1px 0 var(--line);
+}
+.suite th:nth-child(2) {
+  z-index: 2;
+}
+.suite .bar {
+  position: relative;
+  overflow: hidden;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--mint);
+}
+.suite .bar button {
+  position: absolute;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--ink);
+}
+.suite .bar button.new {
+  background: var(--brand);
+}
+.suite b {
+  color: var(--brand);
+}
+.suite em,
+.suite .gap {
+  color: var(--green);
+  font-style: normal;
+  background: var(--ice);
+}
+.suite .sim {
+  margin: 16px 0;
+}
+.suite .sim input {
+  background: var(--track);
+  margin: 18px 0;
+}
+.suite .bits {
+  margin-top: 12px;
+  letter-spacing: 1px;
+  color: var(--green);
+}
+.suite .import input {
+  height: auto;
+  padding: 7px;
+}
+.suite [role="alert"] {
+  color: var(--ink);
+  border-left: 4px solid #ec704d;
+  padding: 12px;
+  background: var(--card);
+}
