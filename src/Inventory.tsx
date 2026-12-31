@@ -1,3 +1,4 @@
+import type { Navigation } from "./features/subnetting/Workspace";
 import { useEffect, useState } from "react";
 import { get, update } from "idb-keyval";
 import { Pencil, Trash2, Plus, Database, Download, Upload } from "lucide-react";
@@ -24,7 +25,15 @@ type Snapshot = { revision: string; plan: Plan };
 const key = "netkit.inventory.v1";
 let sessionPlan: Snapshot | undefined;
 type Editor = { kind: "net" | "host" | "pool"; index: number; tag?: string };
-export function Inventory({ id, seed }: { id: number; seed: string }) {
+export function Inventory({
+  id,
+  seed,
+  navigation,
+}: {
+  id: number;
+  seed: string;
+  navigation?: Navigation;
+}) {
   const account = useAccount();
   const writable = !team || account?.rights.includes("write");
   const readable = !team || account?.rights.includes("read");
@@ -364,19 +373,18 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
         </p>
       </section>
     );
-  if (id === 16)
+  if (id === 16 && navigation)
     return (
       <>
         {error && <p role="alert">{error}</p>}
-        {snapshot && (
-          <Suite
-            plan={plan}
-            revision={snapshot.revision}
-            writable={!!writable && !busy}
-            manage={!team || !!account?.rights.includes("manage")}
-            commit={commit}
-          />
-        )}
+        <Suite
+          navigation={navigation}
+          plan={plan}
+          revision={snapshot?.revision ?? ""}
+          writable={!!writable && !!snapshot && !busy}
+          manage={!team || !!account?.rights.includes("manage")}
+          commit={commit}
+        />
       </>
     );
   const rows = inventoryRows(plan);

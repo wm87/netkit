@@ -3,7 +3,7 @@ test("Suite · apply compact plan and inspect previous pages", async ({
   page,
 }) => {
   await page.goto(server.resolvedUrls.local[0] + "#suite");
-  const suite = page.locator(".suite");
+  const suite = page.locator("main");
   const click = (name) =>
     suite
       .getByRole("button", { name, exact: true })
@@ -12,12 +12,16 @@ test("Suite · apply compact plan and inspect previous pages", async ({
   await suite.getByLabel(/^IP-Version/).selectOption("IPv4");
   await suite.getByLabel("Wiederholungen").fill("2");
   await click("Plan berechnen");
+  await click("Adressraum & Simulation");
   await suite.locator(".gap").last().click();
+  await click("Planung");
   await click("Direkt freigeben");
+  await click("Adressraum & Simulation");
   await suite.getByText("Bestand defragmentieren", { exact: true }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await click("Verschiebungen übernehmen");
-  await click("IPAM · 2");
+  await click("Dokumentation");
+  await expect(suite.getByText("Bestand · 2", { exact: true })).toBeVisible();
   await expect(suite.locator("tbody")).toContainText("10.40.0.128/25");
   await expect(suite.locator("tbody")).toContainText("10.40.0.0/25");
   await click("Planung");
@@ -25,21 +29,22 @@ test("Suite · apply compact plan and inspect previous pages", async ({
   await suite.getByLabel("Erste VLAN-ID").fill("");
   await click("Plan berechnen");
   await click("Direkt freigeben");
-  await click("IPAM · 103");
+  await click("Bestand · 103");
   await click("Änderungen");
-  await expect(suite.locator("details")).toHaveCount(100);
+  await expect(suite.locator(".suite details")).toHaveCount(100);
   await click("Ältere");
-  await expect(suite.locator("details").first()).toBeVisible();
+  await expect(suite.locator(".suite details").first()).toBeVisible();
 });
 test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
   await page.goto(server.resolvedUrls.local[0] + "#suite");
-  const suite = page.locator(".suite");
+  const suite = page.locator("main");
   const click = (name) =>
     suite
       .getByRole("button", { name, exact: true })
       .first()
       .click({ timeout: 5000 });
   await click("Plan berechnen");
+  await click("Dokumentation");
   await expect(suite.locator("tbody tr")).toHaveCount(6);
   await expect(suite.locator("tbody")).toContainText("2001:db8:40::/64");
   await page.screenshot({ path: "test-results/suite.png", fullPage: true });
@@ -59,14 +64,17 @@ test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
+  await click("Planung");
   await click("Freigabe beantragen");
   await click("Freigaben · 6");
   await click("Alle freigeben");
-  await click("IPAM · 6");
+  await click("Dokumentation");
+  await expect(suite.getByText("Bestand · 6", { exact: true })).toBeVisible();
   await expect(suite.locator("tbody")).toContainText("Freigegeben");
   await page.reload();
+  await click("IPAM");
   await click("Änderungen");
-  await expect(suite.locator("details")).toHaveCount(12);
+  await expect(suite.locator(".suite details")).toHaveCount(12);
 });
 for (const width of [1440, 390])
   test("Werkzeuge bei " + width + "px", async ({ page }) => {
@@ -89,7 +97,7 @@ for (const width of [1440, 390])
     const download = page.waitForEvent("download");
     await page.getByText("Ergebnis als JSON").click();
     expect((await download).suggestedFilename()).toContain(".json");
-    for (let i = 1; i < 9; i++) {
+    for (const i of [2, 3, 4, 8, 9, 10]) {
       if (width < 1000) await page.getByLabel("Navigation umschalten").click();
       await page.locator("nav button").nth(i).click();
       await page.getByText("Berechnen", { exact: true }).click();
@@ -116,7 +124,8 @@ test("Plan, backup, offline reload and PDF", async ({ page, context }) => {
     for (const [name, value] of Object.entries(values))
       await page.locator('[name="' + name + '"]').fill(value);
   };
-  await click("Subnetzbaum");
+  await click("Subnetting Suite");
+  await click("Visualisierung");
   await click("Teilen");
   await expect(page.getByText("192.168.1.128/25")).toBeVisible();
   await click("Vereinen");
@@ -172,7 +181,8 @@ test("Plan, backup, offline reload and PDF", async ({ page, context }) => {
   const pdf = page.waitForEvent("download", { timeout: 8000 });
   await click("PDF");
   await (await pdf).saveAs("test-results/report.pdf");
-  await click("Subnet planner");
+  await click("Subnetting Suite");
+  await click("Calculation");
   await click("Export");
   const long = page.waitForEvent("download", { timeout: 9000 });
   await click("Export as PDF");
@@ -181,13 +191,66 @@ test("Plan, backup, offline reload and PDF", async ({ page, context }) => {
 test("Mobile engineering", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(server.resolvedUrls.local[0]);
-  for (let i = 9; i <= 16; i++) {
+  for (const i of [1, 5, 6, 7, 11, 12, 13]) {
     await page.getByLabel("Navigation umschalten").click();
     await page.locator("nav button").nth(i).click();
-    if (i >= 14) {
+    if (i >= 11) {
       await page.getByText("Berechnen", { exact: true }).click();
       await expect(page.locator(".row").first()).toBeVisible();
     }
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 360);
   }
 });
+
+for (const width of [1440, 390])
+  test("Unified suite " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(server.resolvedUrls.local[0] + "#subnetzplaner");
+    const main = page.locator("main");
+    const click = (name) =>
+      main
+        .getByRole("button", { name, exact: true })
+        .first()
+        .click({ timeout: 5000 });
+    await expect(page.locator("nav button")).toHaveCount(14);
+    await expect(page.locator("nav")).not.toContainText(
+      /Subnetzbaum|Subnetzplaner|VLSM/,
+    );
+    await expect(main.locator(".row")).toHaveCount(258);
+    await main
+      .getByRole("textbox", { name: "Ausgangsnetz" })
+      .fill("10.0.0.0/8");
+    await click("Berechnen");
+    await click("Weiter →");
+    await expect(main.locator(".row").nth(2)).toContainText("10.1.0.0/24");
+    await click("VLSM");
+    await main.getByLabel(/Hosts je Netz/).fill("2,1,100");
+    await click("Berechnen");
+    await expect(main.locator(".row").nth(2)).toContainText("192.168.0.130/32");
+    await click("In Planung übernehmen");
+    await click("Dokumentation");
+    await expect(main.locator("tbody tr")).toHaveCount(3);
+    await expect(main.locator("tbody")).toContainText("192.168.0.128/31");
+    await click("Berechnung");
+    await expect(main.getByLabel("Startnummer ab 1")).toHaveValue("257");
+    await click("Visualisierung");
+    await click("Teilen");
+    page.once("dialog", (dialog) => dialog.accept());
+    await click("In Planung übernehmen");
+    await click("Dokumentation");
+    await expect(main.locator("tbody tr")).toHaveCount(2);
+    await expect(main.locator("tbody")).toContainText("192.168.1.128/25");
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
+    await click("Visualisierung");
+    await click("Vereinen");
+    await expect(main.getByText("1 Teilnetz", { exact: true })).toBeVisible();
+    await click("Berechnung");
+    await main.getByRole("textbox", { name: "Ausgangsnetz" }).fill("::/0");
+    await main.getByLabel("Zielpräfix").fill("128");
+    await main.getByLabel("Startnummer ab 1").fill(String(1n << 128n));
+    await click("Berechnen");
+    await expect(main.locator(".row").last()).toContainText(
+      "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128",
+    );
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
+  });

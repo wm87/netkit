@@ -1,12 +1,6 @@
 import { network, address, type Rows } from "./net.ts";
 import { t, fmt } from "./language.ts";
-export function split(cidr: string) {
-  const a = network(cidr);
-  if (a.p === a.bits) return [];
-  return [a.start, a.start + a.size / 2n].map(
-    (n) => a.show(n) + "/" + (a.p + 1),
-  );
-}
+export { split } from "./core/subnetting/calculation.ts";
 export function transition(input: string, prefix: string): Rows {
   const a = network(input),
     p = network(prefix);

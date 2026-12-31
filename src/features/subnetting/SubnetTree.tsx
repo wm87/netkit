@@ -1,11 +1,19 @@
 import { useState } from "react";
 import { GitFork, Merge, Download, Undo2 } from "lucide-react";
-import { network, type Rows } from "./net";
-import { split } from "./engineering";
-import { t, fmt } from "./language";
-import { download } from "./report";
-export function Tree({ take }: { take: (cidr: string) => void }) {
-  const [base, setBase] = useState("192.168.1.0/24"),
+import { network, type Rows } from "../../net";
+import { split } from "../../core/subnetting/calculation";
+import { t, fmt } from "../../language";
+import { download } from "../../report";
+export function Tree({
+  take,
+  stage,
+  initial,
+}: {
+  take: (cidr: string) => void;
+  stage?: (base: string, blocks: Rows) => void;
+  initial: string;
+}) {
+  const [base, setBase] = useState(initial),
     [root, start] = useState(base),
     [branches, set] = useState<string[]>([]),
     [error, warn] = useState("");
@@ -58,7 +66,7 @@ export function Tree({ take }: { take: (cidr: string) => void }) {
   }
   const view = render(root);
   return (
-    <>
+    <div className="tree-work">
       <section className="form">
         <form
           className="fields"
@@ -87,7 +95,10 @@ export function Tree({ take }: { take: (cidr: string) => void }) {
       <section className="planner">
         <h2>
           <GitFork />
-          {leaves.length} {t("Teilnetze", "Subnets")}
+          {leaves.length}{" "}
+          {leaves.length === 1
+            ? t("Teilnetz", "Subnet")
+            : t("Teilnetze", "Subnets")}
         </h2>
         <div className="actions">
           <button
@@ -97,6 +108,21 @@ export function Tree({ take }: { take: (cidr: string) => void }) {
             <Undo2 />
             {t("Letzte Teilung entfernen", "Remove last split")}
           </button>
+          {stage && (
+            <button
+              onClick={() =>
+                stage(
+                  root,
+                  leaves.map(([cidr], i) => [
+                    t("Teilnetz ", "Subnet ") + (i + 1),
+                    cidr,
+                  ]),
+                )
+              }
+            >
+              {t("In Planung übernehmen", "Send to planning")}
+            </button>
+          )}
           {["pdf", "csv", "json"].map((f) => (
             <button
               key={f}
@@ -113,6 +139,6 @@ export function Tree({ take }: { take: (cidr: string) => void }) {
         </div>
         {view}
       </section>
-    </>
+    </div>
   );
 }

@@ -1,0 +1,64 @@
+.workbar {
+  margin: 0 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.workbar > div,
+.transfer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.workbar > div:first-child {
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.workbar button,
+.transfer button {
+  padding: 10px 12px;
+  gap: 7px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.workbar > div:first-child button {
+  flex: 1 1 124px;
+  min-height: 44px;
+}
+.workbar > div:first-child button[aria-pressed="true"] {
+  background: #5548d6;
+  color: white;
+}
+.workbar > div + div button[aria-pressed="true"],
+.transfer button {
+  background: var(--soft);
+  color: var(--brand);
+}
+.transfer {
+  padding: 0 0 16px;
+}
+.transfer button:disabled {
+  opacity: 0.5;
+}
+.tree-work {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 620px) {
+  .workbar > div:first-child button {
+    flex: 1 1 105px;
+    font-size: 12px;
+    padding: 8px 4px;
+    gap: 4px;
+  }
+  .workbar svg {
+    width: 15px;
+  }
+  .workbar > div + div button {
+    font-size: 12px;
+    padding: 9px;
+  }
+}

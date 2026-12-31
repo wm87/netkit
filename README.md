@@ -22,13 +22,29 @@
 
 **In einer Minute ausprobieren** – Öffne den DHCP-Planer und wähle **Berlin · Büro**. Der Pool zeigt 17 dynamische Adressen. Wechsle in den VLAN-Planer und öffne VLAN 14, um das IPv6-Netz des Labors zu sehen. Unter **IPAM → PDF** kannst du beide Standorte als Bericht herunterladen.
 
-Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 17 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
+Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 14 Werkzeuge mit fiktiven Daten. Es gibt keine Anmeldung und keine Verbindung zur Teamdatenbank. Neuladen setzt den Demobestand zurück. Der Bericht entsteht im Browser. Bitte ausschließlich Beispieldaten verwenden.
 
 ## Subnetting Suite
 
-**[Direkt zur Einzelplatz-Suite](https://wm87.github.io/netkit-demo/#suite)** · **[Team-Demo mit automatischer Serverwahl](https://wm87.github.io/netkit-demo/#team)** · [Hostless direkt](https://wm87-netkit-team.hostless.app/#suite) · [Render direkt](https://wm87-netkit-team.onrender.com/#suite) · [Rechenkern](src/subnets.ts) · [Testfälle](tests/suite.test.js)
+**[Direkt zur Einzelplatz-Suite](https://wm87.github.io/netkit-demo/#suite)** · **[Team-Demo mit automatischer Serverwahl](https://wm87.github.io/netkit-demo/#team)** · [Hostless direkt](https://wm87-netkit-team.hostless.app/#suite) · [Render direkt](https://wm87-netkit-team.onrender.com/#suite) · [Rechenkern](src/core/subnetting) · [Testfälle](tests/suite.test.js)
 
 [![NetKit Subnetting Suite mit Dual-Stack-Bedarf, Adressvergabe und Wachstumsreserve](docs/subnetting.png)](https://wm87.github.io/netkit-demo/#suite)
+
+### Wo finde ich die bisherigen Rechner?
+
+Die Seitenleiste hat 14 Einträge. Subnetzplaner, VLSM-Rechner und Subnetzbaum sind jetzt Teil der **Subnetting Suite**. Die Links öffnen die Einzelplatz-Demo. In der Team-Demo gelten für den gemeinsamen Bestand die Rechte der angemeldeten Rolle.
+
+| Arbeitsbereich | Funktionen und direkter Einstieg |
+|---|---|
+| Berechnung | [Subnetzplaner (FLSM)](https://wm87.github.io/netkit-demo/#suite/flsm) teilt IPv4- und IPv6-Netze in gleich große Blöcke. Ab Startnummer 1 lassen sich jeweils bis zu 256 Ergebnisse durchblättern. Der [VLSM-Rechner](https://wm87.github.io/netkit-demo/#suite/vlsm) verteilt IPv4-Hostbedarfe absteigend nach Größe. |
+| Planung | [Dual Stack](https://wm87.github.io/netkit-demo/#suite) kombiniert Bedarf, Reserven und Vergabestrategien mit dem Bestand. Für variable IPv6-Präfixe **Hierarchie & VLSM** auswählen. |
+| Visualisierung | Im [Subnetzbaum](https://wm87.github.io/netkit-demo/#suite/tree) Netze teilen, wieder vereinen oder Schritte rückgängig machen. In [Adressraum & Simulation](https://wm87.github.io/netkit-demo/#suite/space) freie Bereiche untersuchen und Entwürfe verschieben. |
+| IPAM | [Bestand](https://wm87.github.io/netkit-demo/#suite/inventory), [Freigaben](https://wm87.github.io/netkit-demo/#suite/approvals), [Änderungen](https://wm87.github.io/netkit-demo/#suite/changes) und [Schnittstellen](https://wm87.github.io/netkit-demo/#suite/connectors) öffnen. Die zentrale IPAM-Verwaltung bleibt auch direkt über die Seitenleiste erreichbar. |
+| Dokumentation | Unter [Tabelle & Export](https://wm87.github.io/netkit-demo/#suite/docs) zwischen Entwurf und Bestand wählen, filtern und Berichte erzeugen. |
+
+**Beispiel für die Übergabe** – Gib im VLSM-Rechner `192.168.0.0/24` und `2,1,100` ein. Wähle **Berechnen → In Planung übernehmen → Dokumentation**. Die Tabelle enthält `192.168.0.0/25`, `192.168.0.128/31` und `192.168.0.130/32`. Dieselbe Übergabe verwendet bei FLSM die sichtbare Seite und beim Baum alle aktuellen Blätter. Ein bestehender Entwurf wird erst nach Bestätigung ersetzt. Die Übernahme allein ändert den Bestand nicht. **Plan berechnen** vergibt die Adressen neu. Exportiere den Entwurf vorher, wenn du die genaue Aufteilung behalten möchtest.
+
+### Erweiterte Planung
 
 **Erster Test** – Öffne die Suite und klicke auf **Plan berechnen**. In einem leeren Adressraum erzeugen drei Wiederholungen ab VLAN 100 jeweils ein IPv4-Netz mit 126 nutzbaren Adressen und ein IPv6-/64. Ändere das Wachstum auf 10 %. Für 132 benötigte IPv4-Adressen wächst jedes /25 auf /24. Der feste IPv6-Präfix bleibt gleich. Die Vorschau verändert den Bestand erst bei der Übernahme.
 
@@ -52,7 +68,7 @@ Transit;/31;/127;Campus;B;1;102
 Loopback;/32;/128;Campus;B;1;103
 ```
 
-`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite berechnet die Gesamtzahl mit BigInt. Ab dem frei wählbaren Startindex erzeugt sie je Familie ein Fenster von bis zu 4.096 Einträgen. Den Index für weitere Bereiche wechseln. Jedes Fenster vor dem Wechsel speichern oder exportieren. Bei mehr als 4.094 VLANs die erste VLAN-ID leeren oder die Planung auf mehrere Standorte aufteilen. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
+`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite berechnet die Gesamtzahl mit BigInt. Ab der frei wählbaren Startnummer (erste Nummer 1) erzeugt sie je Familie ein Fenster von bis zu 4.096 Einträgen. Die Startnummer für weitere Bereiche wechseln. Jedes Fenster vor dem Wechsel speichern oder exportieren. Bei mehr als 4.094 VLANs die erste VLAN-ID leeren oder die Planung auf mehrere Standorte aufteilen. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
 
 ### Freigabe und Grenzen des Datenmodells
 
@@ -68,7 +84,7 @@ Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfu
 
 | Aufgabe | So funktioniert es |
 |---|---|
-| Große IPv6-Bereiche testen | IPv6, `::/0`, Modus **Anzahl Netze**, Anzahl `340282366920938463463374607431768211456`, Startindex `340282366920938463463374607431768211455` und leere VLAN-ID wählen. Die Vorschau liefert genau das letzte /128. Der Index verschiebt den Beginn der Suche um entsprechend viele Blockgrößen. Freie Lücken und die Vergabestrategie bestimmen die tatsächliche Zuweisung. |
+| Große IPv6-Bereiche testen | IPv6, `::/0`, Modus **Anzahl Netze**, Anzahl `340282366920938463463374607431768211456`, Startnummer `340282366920938463463374607431768211456` und leere VLAN-ID wählen. Die Vorschau liefert genau das letzte /128. Die Startnummer minus eins verschiebt den Beginn der Suche um entsprechend viele Blockgrößen. Freie Lücken und die Vergabestrategie bestimmen die tatsächliche Zuweisung. |
 | Defragmentierung anwenden | Basisnetz und Kontext wählen, ohne offenen Entwurf **Bestand defragmentieren** aufklappen. Bei größerer zusammenhängender Lücke die Liste prüfen und **Verschiebungen übernehmen** bestätigen. Lokal oder als Administrator werden alle betroffenen IPAM-Einträge gemeinsam gespeichert. Externe Geräte bleiben unverändert. |
 | Team-Historie | Die Tabelle `nk.history` speichert Änderungen getrennt vom Plan. Der Endpunkt `GET /api/history?before=<seq>` paginiert nach absteigender Sequenz. Alte Einträge ohne eindeutigen Kontext sieht nur die Administration. Die separate Audit-Kette enthält die Ereignisse. Audit-Leser ohne Verwaltungsrecht erhalten Ereignistyp, Zeitpunkt und Sequenz ohne vertrauliche Nutzdaten. |
 | Datenvolumen | Die öffentliche Team-Demo erlaubt 8 MiB für Plan und Anfrage, der reguläre Server standardmäßig 64 MiB über `NETKIT_PLAN_BYTES`. Die Obergrenze schützt den gemeinsamen Speicher. Der JSON-Dateiimport prüft 128 MiB. Browser, Datenbank und Reverse-Proxy können die tatsächlich verarbeitbare Größe zusätzlich begrenzen. |
@@ -162,7 +178,7 @@ Der Assistent bindet PostgreSQL an `127.0.0.1:15482` und verwendet das benannte 
 
 ## Beispiel einer Planung
 
-1. Im **Subnetzbaum** das Netz `192.168.10.0/24` teilen und die erste Hälfte mit **+ IPAM** übernehmen.
+1. Unter **Subnetting Suite → Visualisierung → Subnetzbaum** das Netz `192.168.10.0/24` teilen und die erste Hälfte mit **+ IPAM** übernehmen.
 2. Standort `Berlin`, Netzname `Büro`, VLAN `12` und Gateway `192.168.10.1` speichern.
 3. Im **DHCP-Planer** einen Pool von `192.168.10.10` bis `192.168.10.30` anlegen. Den Bereich `192.168.10.14-192.168.10.16` ausschließen.
 4. Die Adresse `192.168.10.20` mit einer eindeutigen Unicast-MAC als DHCP-Reservierung speichern. Von 21 Adressen bleiben **17 dynamisch verfügbar**.
@@ -172,11 +188,11 @@ Der Assistent bindet PostgreSQL an `127.0.0.1:15482` und verwendet das benannte 
 
 | Bereich | Werkzeuge und Grenzen |
 |---|---|
-| Adressierung | **IP-Rechner**, **Subnetzplaner**, **VLSM-Rechner**. IPv4 und IPv6 mit BigInt, bis zu 256 Teilnetze ab frei wählbarem Index, VLSM für mehrere IPv4-Bedarfswerte. |
-| Bereiche | **CIDR-Aggregation**, **Bereich zu CIDR**, **Netzvergleich**. Aggregation von bis zu 2.048 Eingaben derselben Adressfamilie. |
-| Konvertierung | **IP-Konverter**, **MAC & EUI-64**, **Bandbreite**. Binär-, Hex-, Dezimal- und Reverse-DNS-Darstellung, Link-Local und Übertragungszeiten. |
-| Planung | **Subnetzbaum**, **IPAM**, **VLAN-Planer**, **DHCP-Planer**. Ein IPv4- und ein IPv6-Netz je VLAN und Standort, DHCPv4 mit Ausschlüssen und Reservierungen. |
-| Technik | **IPv6-Übergänge**, **MTU & MSS**, **Glasfaser**. NAT64, historische 6to4-Adressen, Tunnel-Overhead und optische Leistungsbudgets. |
+| Netzwerkrechner | **IP-Rechner**, **Subnetting Suite** mit FLSM, VLSM, Baum, Planung, IPAM-Anbindung und Dokumentation. |
+| CIDR & Bereiche | **CIDR-Aggregation**, **Bereich zu CIDR**, **Netzvergleich**. Aggregation von bis zu 2.048 Eingaben derselben Adressfamilie. |
+| Adressverwaltung | **IPAM**, **VLAN-Planer**, **DHCP-Planer**. Ein IPv4- und ein IPv6-Netz je VLAN und Standort, DHCPv4 mit Ausschlüssen und Reservierungen. |
+| Konverter | **IP-Konverter**, **MAC & EUI-64** mit Binär-, Hex-, Dezimal- und Reverse-DNS-Darstellung sowie Link-Local. |
+| Netzwerktechnik | **Bandbreite**, **IPv6-Übergänge**, **MTU & MSS**, **Glasfaser**. Übertragungszeiten, NAT64, historische 6to4-Adressen, Tunnel-Overhead und optische Leistungsbudgets. |
 
 ### Rechenannahmen
 
@@ -194,8 +210,13 @@ IPv4 reserviert bis einschließlich /30 die Netz- und Broadcast-Adresse. /31 set
 flowchart TB
   subgraph Browser
     UI["React 19 · TypeScript · DE / EN"]
-    UI --> Calc["17 Werkzeuge · BigInt · IP-Validierung"]
-    Calc --> Suite["Dual Stack · VLSM · freie Intervalle"]
+    UI --> Calc["14 Werkzeuge · BigInt · IP-Validierung"]
+    Calc --> Suite["Subnetting Suite · fünf Arbeitsbereiche"]
+    Suite --> Quick["FLSM · VLSM · Subnetzbaum"]
+    Quick --> Core["Gemeinsamer IPv4/IPv6-Kern · Präfixe · freie Intervalle"]
+    Suite --> Core
+    Quick -->|CIDR-Übernahme| Review
+    Core --> Review
     Suite --> Review["Vorschau · Konflikte · Freigabe"]
     Review --> PlanCheck["Planvalidierung · Revision · Änderungshistorie"]
     Suite --> Reports["XLSX · CSV · PDF · ZIP · JSON · YAML"]
@@ -271,6 +292,8 @@ sequenceDiagram
 | Audit und Archivnachweise | `nk.audit` und `nk.archive`, optional mit externer Objektversion |
 
 ### Quellcode und Schnittstellen
+
+[Workspace](src/features/subnetting/Workspace.tsx) ordnet die Direktlinks den Ansichten zu. [Schnellberechnung und Teilung](src/core/subnetting/calculation.ts) nutzen die [Adressarithmetik](src/core/subnetting/address.ts) und die [Größenberechnung und Vergabe](src/core/subnetting/allocation.ts) der Planung. Die Oberfläche zählt ab 1, der interne Versatz ab 0. [Suite](src/Suite.tsx) verwaltet den Entwurf und prüft ihn zusammen mit dem Bestand. Die Links enthalten ausschließlich die Ansicht, keine Eingabedaten.
 
 | Modul | Aufgabe |
 |---|---|

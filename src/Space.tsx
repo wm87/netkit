@@ -1,3 +1,4 @@
+import { split } from "./core/subnetting/calculation";
 import { useState } from "react";
 import { network } from "./net";
 import { t, fmt } from "./language";
@@ -122,12 +123,7 @@ export function Space({
       );
     }
   }
-  const children =
-    root.p < root.bits
-      ? [root.start, root.start + root.size / 2n].map((n) =>
-          network(root.show(n) + "/" + (root.p + 1)),
-        )
-      : [];
+  const children = split(root.cidr).map((x) => network(x));
   return (
     <section>
       <div className="line">

@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Betrieb](operations.md) · [Implementierung](../server/connectors.ts)
 
-Der Browser erzeugt unter **Subnetting Suite → Schnittstellen** eine Vorschau und eine JSON-Profilvorlage ohne Geheimnisse. Der separate Node-Prozess liest lokal konfigurierte Ziele und die PostgreSQL-Datenbank. Er läuft außerhalb der öffentlichen Demos. Er benötigt keine kostenpflichtige Cloud-Schnittstelle. Für die Anbindung sind eigene erreichbare Testsysteme, passende Berechtigungen und die [Lizenz](../LICENSE) erforderlich.
+Der Browser erzeugt unter **Subnetting Suite → IPAM → Schnittstellen** eine Vorschau und eine JSON-Profilvorlage ohne Geheimnisse. Der separate Node-Prozess liest lokal konfigurierte Ziele und die PostgreSQL-Datenbank. Er läuft außerhalb der öffentlichen Demos. Er benötigt keine kostenpflichtige Cloud-Schnittstelle. Für die Anbindung sind eigene erreichbare Testsysteme, passende Berechtigungen und die [Lizenz](../LICENSE) erforderlich.
 
 ## Inbetriebnahme im privaten Testnetz
 

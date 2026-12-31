@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { network, type Rows } from "./net.ts";
+import { network, type Rows } from "./core/subnetting/address.ts";
 import { fmt, t } from "./language.ts";
 const field = z.string().trim().max(120),
   required = field.min(1);

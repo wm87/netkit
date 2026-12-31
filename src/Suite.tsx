@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { Navigation } from "./features/subnetting/Workspace";
+import { useState, useImperativeHandle } from "react";
 import {
   initial,
   design,
@@ -19,12 +20,14 @@ import { Journal } from "./Journal";
 import { Provision } from "./ProvisionPanel";
 
 export function Suite({
+  navigation,
   revision,
   plan,
   writable,
   manage,
   commit,
 }: {
+  navigation: Navigation;
   revision: string;
   plan: Plan;
   writable: boolean;
@@ -35,15 +38,72 @@ export function Suite({
     defaults = manage
       ? initial
       : { ...initial, tenant: user?.tenant ?? "", vrf: user?.vrf ?? "" };
+  const [startNumber, setStartNumber] = useState("1");
   const [c, set] = useState(defaults),
+    [transferred, setTransferred] = useState(false),
     [preview, show] = useState<ReturnType<typeof design>>(),
     [message, warn] = useState(""),
     [comparison, compare] = useState<string[]>([]),
-    [tab, open] = useState(0);
+    [source, select] = useState<"draft" | "stored">("draft");
+  const { go, view } = navigation;
   const stored = plan.nets,
     ids = new Set(stored.map((s) => s.id)),
     draft = preview?.result.filter((s) => !ids.has(s.id)) ?? [],
     all = [...stored, ...draft];
+  useImperativeHandle(navigation.handoff, () => ({
+    stage(base, blocks) {
+      if (
+        draft.length &&
+        !confirm(t("Aktuellen Entwurf ersetzen?", "Replace current draft?"))
+      )
+        return;
+      const a = network(base);
+      const result: Segment[] = blocks.map(([name, cidr]) => ({
+        id: crypto.randomUUID(),
+        site: c.site.trim() || defaults.site,
+        name,
+        cidr,
+        tenant: c.tenant,
+        vrf: c.vrf,
+        building: c.building,
+        floor: c.floor,
+        vlan: "",
+        gateway: "",
+        dns: "",
+        delegate: "",
+        hosts: [],
+        pools: [],
+        state: "pending",
+      }));
+      setStartNumber("1");
+      set({
+        ...c,
+        mode: "mixed",
+        nibble: false,
+        growth: "0",
+        delegate: "",
+        until: "",
+        offset: "0",
+        family: a.v6 ? "IPv6" : "IPv4",
+        [a.v6 ? "v6" : "v4"]: a.cidr,
+        lines: result
+          .map((n) =>
+            [
+              n.name,
+              a.v6 ? "" : "/" + network(n.cidr).p,
+              a.v6 ? "/" + network(n.cidr).p : "",
+            ].join(";"),
+          )
+          .join("\n"),
+      });
+      setTransferred(true);
+      show({ result, hierarchy: [], sizes: new Map(), total: 0n });
+      select("draft");
+      warn("");
+      compare([]);
+      go("plan");
+    },
+  }));
   const modes = {
     hosts: t("Hosts IPv4 · Präfix IPv6", "IPv4 hosts · IPv6 prefix"),
     addresses: t("Hosts für beide IP-Versionen", "Hosts for both IP families"),
@@ -58,7 +118,10 @@ export function Suite({
     six = c.family !== "IPv4",
     mixed = c.mode === "mixed";
   function update(p: Partial<Config>) {
+    if (p.offset !== undefined)
+      setStartNumber(p.offset === "" ? "" : String(BigInt(p.offset) + 1n));
     set({ ...c, ...p });
+    setTransferred(false);
     show(undefined);
     warn("");
     compare([]);
@@ -121,11 +184,13 @@ export function Suite({
   );
   function calculate() {
     warn("");
+    setTransferred(false);
     show(undefined);
     compare([]);
     try {
       const value = design(c, stored);
       show(value);
+      select("draft");
       compare(
         (["First Fit", "Best Fit"] as const).map((fit) => {
           try {
@@ -185,6 +250,7 @@ export function Suite({
     try {
       if (file.size > 128 * 1024 * 1024) throw Error("128 MiB");
       const data = readExchange(JSON.parse(await file.text()), c.site);
+      select("draft");
       show({
         result: data.nets.map((s) => ({
           ...s,
@@ -238,23 +304,34 @@ export function Suite({
     }
   return (
     <div className="suite">
-      <div className="line">
-        {[
-          t("Planung", "Planning"),
-          "IPAM · " + stored.length,
-          t("Freigaben", "Approvals") + " · " + pending.length,
-          t("Änderungen", "Changes"),
-          t("Schnittstellen", "Connectors"),
-        ].map((n, i) => (
-          <button key={i} aria-pressed={tab === i} onClick={() => open(i)}>
-            {n}
+      {view === "plan" && (
+        <div className="line summary-line">
+          <button onClick={() => go("inventory")}>
+            {t("Bestand", "Inventory")} · {stored.length}
           </button>
-        ))}
-      </div>
+          <button onClick={() => go("approvals")}>
+            {t("Freigaben", "Approvals")} · {pending.length}
+          </button>
+          <button onClick={() => go("space")}>
+            {t("Adressraum & Simulation", "Address space & simulation")}
+          </button>
+          <button onClick={() => go("docs")}>
+            {t("Tabelle & Export", "Table & export")}
+          </button>
+        </div>
+      )}
       {message && <p role="alert">{message}</p>}
-      {tab === 0 && (
+      {view === "plan" && (
         <>
           <section>
+            {transferred && draft.length > 0 && (
+              <p role="status">
+                {t(
+                  "Die Vorschau enthält die übernommenen Netze. Unter Dokumentation kannst du sie direkt exportieren. Eine neue Berechnung vergibt die Adressen neu.",
+                  "The preview contains the transferred networks. Export them directly under Documentation. Recalculating reallocates the addresses.",
+                )}
+              </p>
+            )}
             <h2>{t("Adressbedarf", "Address demand")}</h2>
             <div className="inputs">
               {options("family", t("IP-Version", "IP family"), {
@@ -293,14 +370,32 @@ export function Suite({
               {["hosts", "addresses", "count", "lan", "mixed"].includes(
                 c.mode,
               ) && input("growth", t("Wachstum (%)", "Growth (%)"))}
-              {!mixed &&
-                input("offset", t("Startindex ab 0", "Start index from 0"))}
+              {!mixed && (
+                <label>
+                  {t("Startnummer ab 1", "Start number from 1")}
+                  <input
+                    value={startNumber}
+                    inputMode="numeric"
+                    maxLength={39}
+                    onChange={(e) => {
+                      const x = e.target.value;
+                      update({
+                        offset:
+                          /^\d+$/.test(x) && BigInt(x) > 0n
+                            ? String(BigInt(x) - 1n)
+                            : "",
+                      });
+                      setStartNumber(x);
+                    }}
+                  />
+                </label>
+              )}
             </div>
             {!mixed && (
               <p>
                 {t(
-                  "Je Durchlauf bis zu 4.096 Blöcke pro Familie ab Startindex. Für große Bereiche die erste VLAN-ID leeren.",
-                  "Up to 4,096 blocks per family from the start index. Clear the first VLAN ID for large ranges.",
+                  "Je Durchlauf bis zu 4.096 Blöcke pro Familie ab Startnummer. Für große Bereiche die erste VLAN-ID leeren.",
+                  "Up to 4,096 blocks per family from the start number. Clear the first VLAN ID for large ranges.",
                 )}
               </p>
             )}
@@ -426,8 +521,8 @@ export function Suite({
                           update({ offset: String(BigInt(c.offset) + 4096n) })
                         }
                       >
-                        {t("Nächster Startindex", "Next index")}{" "}
-                        {String(BigInt(c.offset) + 4096n)}
+                        {t("Nächste Startnummer", "Next number")}{" "}
+                        {String(BigInt(c.offset) + 4097n)}
                       </button>
                     )}
                   </p>
@@ -495,16 +590,44 @@ export function Suite({
                   )}
                 </div>
               </section>
-              <Documents
-                nets={draft}
-                all={all}
-                plan={{ version: 1, nets: draft }}
-              />
+              <div className="line">
+                <button
+                  onClick={() => {
+                    select("draft");
+                    go("docs");
+                  }}
+                >
+                  {t("Entwurf exportieren", "Export draft")}
+                </button>
+                <button onClick={() => go("space")}>
+                  {t("Im Adressraum anzeigen", "View address space")}
+                </button>
+              </div>
             </>
           )}
           {preview && !draft.length && (
             <p role="status">
               {t("Plan im IPAM gespeichert.", "Plan saved to IPAM.")}
+            </p>
+          )}
+        </>
+      )}
+      {view === "space" && (
+        <>
+          <div className="line">
+            <button onClick={() => go("plan")}>
+              {t("Zur Planung", "Back to planning")}
+            </button>
+            <button onClick={() => go("docs")}>
+              {t("Tabelle & Export", "Table & export")}
+            </button>
+          </div>
+          {!roots.length && (
+            <p role="alert">
+              {t(
+                "Basisnetz in der Planung prüfen.",
+                "Check planning parent network.",
+              )}
             </p>
           )}
           {roots.map((x) => (
@@ -541,8 +664,65 @@ export function Suite({
           ))}
         </>
       )}
-      {tab === 1 && <Documents nets={stored} all={stored} plan={plan} />}
-      {tab === 2 && (
+      {view === "inventory" && (
+        <section>
+          <h2>
+            {t("Bestand", "Inventory")} · {stored.length}
+          </h2>
+          <p>
+            {t(
+              "Netze, Hosts und Pools im gemeinsamen IPAM verwalten oder die Subnetztabelle öffnen.",
+              "Manage networks, hosts and pools in IPAM or open the subnet table.",
+            )}
+          </p>
+          <div className="line">
+            <button className="run" onClick={navigation.inventory}>
+              {t("IPAM öffnen", "Open IPAM")}
+            </button>
+            <button
+              onClick={() => {
+                select("stored");
+                go("docs");
+              }}
+            >
+              {t("Bestand exportieren", "Export inventory")}
+            </button>
+            <button onClick={() => go("approvals")}>
+              {t("Offene Anträge", "Pending requests")} · {pending.length}
+            </button>
+          </div>
+        </section>
+      )}
+      {view === "docs" && (
+        <>
+          <div className="line">
+            <button
+              disabled={!draft.length}
+              aria-pressed={source === "draft" && !!draft.length}
+              onClick={() => select("draft")}
+            >
+              {t("Entwurf", "Draft")} · {draft.length}
+            </button>
+            <button
+              aria-pressed={source === "stored" || !draft.length}
+              onClick={() => select("stored")}
+            >
+              {t("Bestand", "Inventory")} · {stored.length}
+            </button>
+          </div>
+          {source === "draft" && draft.length ? (
+            <Documents
+              key="draft"
+              nets={draft}
+              all={all}
+              plan={{ version: 1, nets: draft }}
+            />
+          ) : (
+            <Documents key="stored" nets={stored} all={stored} plan={plan} />
+          )}
+        </>
+      )}
+      {view === "approvals" && (
         <section>
           <h2>
             {t("Offene Anträge", "Pending requests")} · {pending.length}
@@ -586,8 +766,8 @@ export function Suite({
           ))}
         </section>
       )}
-      {tab === 3 && <Journal key={revision} plan={plan} />}
-      {tab === 4 && <Provision nets={stored} />}
+      {view === "changes" && <Journal key={revision} plan={plan} />}
+      {view === "connectors" && <Provision nets={stored} />}
     </div>
   );
 }

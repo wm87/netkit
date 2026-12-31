@@ -58,8 +58,14 @@ try {
     page.getByRole("button", { name: label, exact: true }).first().click();
   await click("Subnetting Suite");
   await click("Plan berechnen");
+  await click("Dokumentation");
   await expect(page.locator(".suite tbody tr")).toHaveCount(6);
+  await click("Planung");
   if (env.CAPTURE) await page.screenshot({ path: "docs/subnetting.png" });
+  await page
+    .locator(".workbar")
+    .getByRole("button", { name: "IPAM", exact: true })
+    .click();
   await click("Schnittstellen");
   await expect(page.locator(".suite pre").first()).toContainText("ip link add");
   const profile = page.waitForEvent("download");

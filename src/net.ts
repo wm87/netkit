@@ -1,155 +1,14 @@
-import ip from "ipaddr.js";
-export type Rows = [string, string][];
-import { t, fmt } from "./language.ts";
-export { fmt };
-
-export function address(n: bigint, bits: number) {
-  const a = ip.fromByteArray(
-    Array.from({ length: bits / 8 }, (_, i) =>
-      Number((n >> BigInt(bits - 8 * i - 8)) & 255n),
-    ),
-  );
-  return a instanceof ip.IPv6 ? a.toRFC5952String() : a.toString();
-}
-export function prefix(value: string, bits: number) {
-  if (
-    bits === 32 &&
-    value.includes(".") &&
-    ip.IPv4.isValidFourPartDecimal(value)
-  ) {
-    const p = ip.IPv4.parse(value).prefixLengthFromSubnetMask();
-    if (p !== null) return p;
-  }
-  if (!/^\d{1,3}$/.test(value) || Number(value) > bits)
-    throw Error(
-      t("Präfix von 0 bis ", "Prefix from 0 to ") +
-        bits +
-        t(" oder gültige Netzmaske eingeben.", " or a valid mask."),
-    );
-  return Number(value);
-}
-export function network(input: string, fallback?: number) {
-  const [raw, s, ...rest] = input.trim().split("/");
-  const v6 = raw.includes(":"),
-    bits = v6 ? 128 : 32;
-  if (
-    rest.length ||
-    raw.length > 45 ||
-    !(v6
-      ? /^[\da-f:.]+$/i.test(raw) && ip.IPv6.isValid(raw)
-      : ip.IPv4.isValidFourPartDecimal(raw))
-  )
-    throw Error(
-      t(
-        "Gültige IPv4- oder IPv6-Adresse eingeben.",
-        "Enter a valid IPv4 or IPv6 address.",
-      ),
-    );
-  const p = prefix(s ?? String(fallback ?? bits), bits);
-  const a = ip.parse(raw);
-  const n = a.toByteArray().reduce((x, y) => x * 256n + BigInt(y), 0n);
-  const size = 1n << BigInt(bits - p),
-    wild = size - 1n,
-    mask = (1n << BigInt(bits)) - size;
-  const start = n & mask,
-    end = start + wild,
-    reserve = !v6 && p < 31 ? 1n : 0n;
-  const show = (x: bigint) => address(x, bits);
-  const hex = n.toString(16).padStart(bits / 4, "0"),
-    binary = n.toString(2).padStart(bits, "0");
-  const ptr = v6
-    ? hex.split("").reverse().join(".") + ".ip6.arpa"
-    : show(n).split(".").reverse().join(".") + ".in-addr.arpa";
-  const cidr = show(start) + "/" + p;
-  const names: Record<string, string> = {
-    private: t("Privat", "Private"),
-    uniqueLocal: "Unique Local",
-    reserved: t("Reserviert", "Reserved"),
-    linkLocal: "Link-Local",
-    unspecified: t("Unbestimmt", "Unspecified"),
-    carrierGradeNat: "CGNAT",
-    unicast: "Unicast",
-    loopback: "Loopback",
-    multicast: "Multicast",
-  };
-  const kind = names[a.range()] ?? a.range();
-  const rows: Rows = [
-    [t("Netzwerkadresse", "Network address"), show(start)],
-    [t("CIDR-Notation", "CIDR notation"), cidr],
-    [
-      v6 ? t("Präfixmaske", "Prefix mask") : t("Subnetzmaske", "Subnet mask"),
-      show(mask),
-    ],
-    [t("Wildcard-Maske", "Wildcard mask"), show(wild)],
-  ];
-  if (!v6)
-    rows.push([
-      t("Broadcast-Adresse", "Broadcast address"),
-      reserve ? show(end) : t("Entfällt", "Not applicable"),
-    ]);
-  rows.push(
-    [
-      v6 ? t("Erste Adresse", "First address") : t("Erster Host", "First host"),
-      show(start + reserve),
-    ],
-    [
-      v6 ? t("Letzte Adresse", "Last address") : t("Letzter Host", "Last host"),
-      show(end - reserve),
-    ],
-  );
-  const extra: Rows = [
-    [t("IP-Adresse", "IP address"), show(n)],
-    [t("Adresstyp", "Address type"), kind],
-    ["Reverse DNS", ptr],
-    [t("Hexadezimal", "Hexadecimal"), "0x" + hex],
-    [t("Dezimal", "Decimal"), String(n)],
-    [t("Binär", "Binary"), binary],
-  ];
-  if (v6)
-    extra.push([
-      t("Ausgeschrieben", "Expanded"),
-      hex.match(/.{4}/g)!.join(":"),
-    ]);
-  else extra.push(["IPv4-Mapped", "::ffff:" + show(n)]);
-  if (start > 0n)
-    extra.push([
-      t("Vorheriges Netz", "Previous network"),
-      show(start - size) + "/" + p,
-    ]);
-  if (end + 1n < 1n << BigInt(bits))
-    extra.push([t("Nächstes Netz", "Next network"), show(end + 1n) + "/" + p]);
-  return {
-    bits,
-    v6,
-    n,
-    p,
-    size,
-    usable: size - 2n * reserve,
-    start,
-    end,
-    show,
-    kind,
-    rows,
-    extra,
-    cidr,
-    binary,
-  };
-}
-type Net = ReturnType<typeof network>;
-export function cover(lo: bigint, hi: bigint, bits: number) {
-  const out: string[] = [];
-  while (lo <= hi) {
-    let step = 1n,
-      p = bits;
-    while (lo % (2n * step) === 0n && lo + 2n * step - 1n <= hi) {
-      step *= 2n;
-      p--;
-    }
-    out.push(address(lo, bits) + "/" + p);
-    lo += step;
-  }
-  return out;
-}
+import {
+  network,
+  address,
+  cover,
+  type Net,
+  type Rows,
+} from "./core/subnetting/address.ts";
+import { flsm, vlsm } from "./core/subnetting/calculation.ts";
+import { fmt, t } from "./language.ts";
+export * from "./core/subnetting/address.ts";
+export { vlsm, flsm };
 function pair(a: Net, b: Net) {
   if (a.bits !== b.bits)
     throw Error(
@@ -174,40 +33,6 @@ export function aggregate(input: string) {
     else if (n.end > last.end) last.end = n.end;
   }
   return ranges.flatMap((n) => cover(n.start, n.end, n.bits));
-}
-export function vlsm(base: string, requests: string) {
-  const a = network(base);
-  if (a.v6)
-    throw Error(
-      t("VLSM benötigt ein IPv4-Netz.", "VLSM requires an IPv4 network."),
-    );
-  const sizes = requests
-    .trim()
-    .split(/[\s,;]+/)
-    .map((x) => {
-      if (!/^\d{1,10}$/.test(x) || Number(x) < 1)
-        throw Error(
-          t("Positive Hostzahlen eingeben.", "Enter positive host counts."),
-        );
-      return Number(x);
-    })
-    .sort((x, y) => y - x);
-  let next = a.start;
-  return sizes.map((count) => {
-    let size = 1n,
-      p = 32;
-    while (size < BigInt(count + (count > 2 ? 2 : 0))) {
-      size *= 2n;
-      p--;
-    }
-    const cidr = a.show(next) + "/" + p;
-    next += size;
-    if (next > a.end + 1n)
-      throw Error(
-        t("Das Ausgangsnetz ist zu klein.", "Parent network too small."),
-      );
-    return [fmt(count) + " Hosts", cidr] as [string, string];
-  });
 }
 export function calculate(id: number, [x, y, z]: string[]): Rows {
   const list = (items: string[]): Rows =>
@@ -272,32 +97,7 @@ export function calculate(id: number, [x, y, z]: string[]): Rows {
   }
   const a = network(x);
   if (id === 6) return a.extra.slice(0, 7);
-  if (id === 1) {
-    const p = prefix(y.replace(/^\//, ""), a.bits);
-    if (p < a.p)
-      throw Error(
-        t("Zielpräfix muss mindestens /", "Minimum target prefix /") +
-          a.p +
-          t(" sein.", "."),
-      );
-    const total = 1n << BigInt(p - a.p);
-    if (!/^\d{1,39}$/.test(z) || BigInt(z) < 1n || BigInt(z) > total)
-      throw Error(
-        t("Startnummer zwischen 1 und ", "Start index between 1 and ") +
-          fmt(total) +
-          t(" eingeben.", "."),
-      );
-    const rows: Rows = [
-      [t("Teilnetze gesamt", "Total subnets"), fmt(total)],
-      [t("Adressen je Netz", "Addresses per subnet"), fmt(a.size / total)],
-    ];
-    for (let i = BigInt(z) - 1n; i < total && rows.length < 258; i++)
-      rows.push([
-        t("Teilnetz ", "Subnet ") + fmt(i + 1n),
-        a.show(a.start + i * (a.size / total)) + "/" + p,
-      ]);
-    return rows;
-  }
+  if (id === 1) return flsm(a, y, z).rows;
   const b = network(y);
   pair(a, b);
   if (id === 4) {

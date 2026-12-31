@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, type ReactNode } from "react";
+import { useRef, memo, useState, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Network,
@@ -43,7 +43,16 @@ import {
   Cable,
 } from "lucide-react";
 import { language, english, t } from "./language";
-import { Tree } from "./Tree";
+import { Tree } from "./features/subnetting/SubnetTree";
+import {
+  Workspace,
+  suiteView,
+  type Handoff,
+  type Navigation,
+  type View,
+} from "./features/subnetting/Workspace";
+import { flsm, pageSize } from "./core/subnetting/calculation";
+import { useAccount } from "./Team";
 import { Inventory } from "./Inventory";
 import { Pwa } from "./Pwa";
 import { Account, demo, team, TeamGate, sandbox, Reset } from "./Team";
@@ -71,7 +80,7 @@ function catalogue() {
       ["192.168.1.42/24"],
     ],
     [
-      t("Subnetzplaner", "Subnet planner"),
+      t("Schnellberechnung · FLSM", "Quick calculation · FLSM"),
       Layers,
       t(
         "Teile ein Netz in gleich große Teilnetze auf. Angezeigt werden bis zu 256 ab der Startnummer.",
@@ -80,7 +89,7 @@ function catalogue() {
       [
         t("Ausgangsnetz", "Parent network"),
         t("Zielpräfix", "Target prefix"),
-        t("Startnummer", "Start index"),
+        t("Startnummer ab 1", "Start number from 1"),
       ],
       ["10.0.0.0/16", "24", "1"],
     ],
@@ -425,12 +434,40 @@ function App() {
   const tools = catalogue();
   const custom = (entryId: number) =>
     entryId === 16 || (entryId >= 9 && entryId <= 12);
-  const [entry, save] = useState<Entry>(
-    location.hash === "#suite"
-      ? { id: 16, values: [] }
-      : { id: 0, values: [examples[0]] },
-  );
+  const [treeBase, selectBase] = useState("192.168.1.0/24");
+  const handoff = useRef<Handoff | null>(null);
+  const account = useAccount();
+  const canPlan = !team || !!account?.rights.includes("read");
+  const [quick, keep] = useState<Record<number, string[]>>({});
+  function destination(view: View): Entry {
+    const id =
+      view === "flsm" ? 1 : view === "vlsm" ? 2 : view === "tree" ? 9 : 16;
+    return { id, values: id === 16 ? [view] : (quick[id] ?? tools[id][4]) };
+  }
+  const [entry, save] = useState<Entry>(() => {
+    const route = suiteView(location.hash);
+    return route ? destination(route) : { id: 0, values: [examples[0]] };
+  });
   const { id, values } = entry;
+  const isQuick = id === 1 || id === 2,
+    inSuite = isQuick || id === 9 || id === 16;
+  const view: View =
+    id === 1
+      ? "flsm"
+      : id === 2
+        ? "vlsm"
+        : id === 9
+          ? "tree"
+          : (values[0] as View) || "plan";
+  function go(view: View) {
+    load(destination(view));
+  }
+  const navigation: Navigation = {
+    view,
+    go,
+    handoff,
+    inventory: () => load({ id: 10, values: [""] }),
+  };
   const [draft, edit] = useState(values);
   const [inlinePrefix, setInlinePrefix] = useState(false);
   const [dark, toggle] = useState(false),
@@ -451,17 +488,39 @@ function App() {
           ],
         ]),
   ];
-  const toolRows = id && !custom(id) ? compute(id, values) : null;
+  const page = id === 1 ? flsm(network(values[0]), values[1], values[2]) : null;
+  const toolRows =
+    page?.rows ?? (id && !custom(id) ? compute(id, values) : null);
   const rows = toolRows ?? [...a.rows, ...counts, ...a.extra];
   function load(e: Entry) {
     save(e);
     edit(e.values);
+    if (e.id === 1 || e.id === 2) keep((old) => ({ ...old, [e.id]: e.values }));
     setInlinePrefix(false);
     warn("");
     show("");
     open(false);
     window.scrollTo(0, 0);
   }
+  useEffect(() => {
+    const hash = inSuite ? (view === "plan" ? "#suite" : "#suite/" + view) : "";
+    if (inSuite || suiteView(location.hash))
+      window.history.replaceState(
+        null,
+        "",
+        location.pathname + location.search + hash,
+      );
+  }, [inSuite, view]);
+  useEffect(() => {
+    function followLink() {
+      const route = suiteView(location.hash);
+      if (route) go(route);
+      else if (demo && location.hash === "#team") location.reload();
+      else if (!location.hash) load({ id: 0, values: [examples[0]] });
+    }
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  });
   function submit(input = draft, record = true) {
     try {
       const result = id
@@ -475,6 +534,7 @@ function App() {
       if (id) compute(id, result);
       const e = { id, values: result };
       save(e);
+      if (isQuick) keep((old) => ({ ...old, [id]: result }));
       edit(result);
       setInlinePrefix(false);
       warn("");
@@ -545,35 +605,35 @@ function App() {
           </Btn>
         </div>
         <nav>
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 10, 11, 12, 13, 14, 15].map(
-            (i) => {
-              const [name, Icon] = tools[i];
-              return (
-                <div key={name}>
-                  {[0, 3, 6, 9, 13].includes(i) && (
-                    <h3>
-                      {i === 0
-                        ? t("Netzwerk", "Network")
-                        : i === 3
-                          ? t("CIDR & Bereiche", "CIDR & ranges")
-                          : i === 6
-                            ? t("Konverter", "Converters")
-                            : i === 9
-                              ? t("Planung", "Planning")
-                              : t("Technik", "Engineering")}
-                    </h3>
-                  )}
-                  <button
-                    aria-current={i === id ? "page" : undefined}
-                    onClick={() => load({ id: i, values: tools[i][4] })}
-                  >
-                    <Icon />
-                    {name}
-                  </button>
-                </div>
-              );
-            },
-          )}
+          {[0, 16, 3, 4, 5, 10, 11, 12, 6, 7, 8, 13, 14, 15].map((i) => {
+            const [name, Icon] = tools[i];
+            return (
+              <div key={name}>
+                {[0, 3, 10, 6, 8].includes(i) && (
+                  <h3>
+                    {i === 0
+                      ? t("Netzwerkrechner", "Network calculators")
+                      : i === 3
+                        ? t("CIDR & Bereiche", "CIDR & ranges")
+                        : i === 6
+                          ? t("Konverter", "Converters")
+                          : i === 10
+                            ? t("Adressverwaltung", "Address management")
+                            : t("Netzwerktechnik", "Network engineering")}
+                  </h3>
+                )}
+                <button
+                  aria-current={i === (inSuite ? 16 : id) ? "page" : undefined}
+                  onClick={() =>
+                    i === 16 ? go("plan") : load({ id: i, values: tools[i][4] })
+                  }
+                >
+                  <Icon />
+                  {name}
+                </button>
+              </div>
+            );
+          })}
         </nav>
         <div className="bottom">
           {team ? <Account /> : <Pwa />}
@@ -599,7 +659,7 @@ function App() {
           <i />
           <span>{t("Werkzeuge", "Tools")}</span>
           <ChevronRight />
-          {title}
+          {inSuite ? "Subnetting Suite" : title}
           {sandbox && <Reset />}
           <div className="local">
             <ShieldCheck />
@@ -631,8 +691,15 @@ function App() {
         <main>
           <div className="title">
             <div>
-              <h1>{title}</h1>
-              <p>{desc}</p>
+              <h1>{inSuite ? "Subnetting Suite" : title}</h1>
+              <p>
+                {id === 16 && view !== "plan"
+                  ? t(
+                      "Netzplanung, Bestand und Dokumentation im selben Arbeitsbereich.",
+                      "Network plans, inventory and documentation in one workspace.",
+                    )
+                  : desc}
+              </p>
             </div>
             {!custom(id) && (
               <button
@@ -646,10 +713,25 @@ function App() {
               </button>
             )}
           </div>
+          {inSuite && <Workspace view={view} go={go} />}
           <div hidden={id !== 9}>
-            <Tree take={(cidr) => load({ id: 10, values: [cidr] })} />
+            <Tree
+              key={treeBase}
+              initial={treeBase}
+              take={(cidr) => load({ id: 10, values: [cidr] })}
+              stage={
+                canPlan
+                  ? (base, blocks) => handoff.current?.stage(base, blocks)
+                  : undefined
+              }
+            />
           </div>
-          {id === 9 ? null : custom(id) ? (
+          {inSuite && (
+            <div hidden={id !== 16}>
+              <Inventory id={16} seed="" navigation={navigation} />
+            </div>
+          )}
+          {id === 9 || id === 16 ? null : custom(id) ? (
             <Inventory key={id + "-" + values[0]} id={id} seed={values[0]} />
           ) : (
             <>
@@ -829,6 +911,65 @@ function App() {
                     <List />
                     {t("Ergebnis", "Results")}
                   </Heading>
+                  {isQuick && (
+                    <div className="transfer">
+                      {page && (
+                        <>
+                          <button
+                            disabled={page.start === 1n}
+                            onClick={() =>
+                              submit([
+                                values[0],
+                                values[1],
+                                String(
+                                  page.start > pageSize
+                                    ? page.start - pageSize
+                                    : 1n,
+                                ),
+                              ])
+                            }
+                          >
+                            ← {t("Zurück", "Previous")}
+                          </button>
+                          <button
+                            disabled={page.start + pageSize > page.total}
+                            onClick={() =>
+                              submit([
+                                values[0],
+                                values[1],
+                                String(page.start + pageSize),
+                              ])
+                            }
+                          >
+                            {t("Weiter", "Next")} →
+                          </button>
+                        </>
+                      )}
+                      {canPlan && (
+                        <button
+                          disabled={
+                            !!error || draft.some((v, i) => v !== values[i])
+                          }
+                          onClick={() =>
+                            handoff.current?.stage(
+                              values[0],
+                              rows.slice(id === 1 ? 2 : 0),
+                            )
+                          }
+                        >
+                          {t("In Planung übernehmen", "Send to planning")}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          selectBase(network(values[0]).cidr);
+                          go("tree");
+                        }}
+                      >
+                        {t("Subnetzbaum öffnen", "Open subnet tree")}
+                      </button>
+                    </div>
+                  )}
                   <Table rows={rows} />
                 </section>
               ) : (
