@@ -1,4 +1,36 @@
 import { test, expect } from "@playwright/test";
+test("Suite · apply compact plan and inspect previous pages", async ({
+  page,
+}) => {
+  await page.goto(server.resolvedUrls.local[0] + "#suite");
+  const suite = page.locator(".suite");
+  const click = (name) =>
+    suite
+      .getByRole("button", { name, exact: true })
+      .first()
+      .click({ timeout: 8000 });
+  await suite.getByLabel(/^IP-Version/).selectOption("IPv4");
+  await suite.getByLabel("Wiederholungen").fill("2");
+  await click("Plan berechnen");
+  await suite.locator(".gap").last().click();
+  await click("Direkt freigeben");
+  await suite.getByText("Bestand defragmentieren", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await click("Verschiebungen übernehmen");
+  await click("IPAM · 2");
+  await expect(suite.locator("tbody")).toContainText("10.40.0.128/25");
+  await expect(suite.locator("tbody")).toContainText("10.40.0.0/25");
+  await click("Planung");
+  await suite.getByLabel("Wiederholungen").fill("101");
+  await suite.getByLabel("Erste VLAN-ID").fill("");
+  await click("Plan berechnen");
+  await click("Direkt freigeben");
+  await click("IPAM · 103");
+  await click("Änderungen");
+  await expect(suite.locator("details")).toHaveCount(100);
+  await click("Ältere");
+  await expect(suite.locator("details").first()).toBeVisible();
+});
 test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
   await page.goto(server.resolvedUrls.local[0] + "#suite");
   const suite = page.locator(".suite");

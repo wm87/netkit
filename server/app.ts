@@ -20,7 +20,13 @@ import {
   verify,
 } from "./db.ts";
 import { directory, loginUrl, callback, role, type Identity } from "./auth.ts";
-import { validate, transition, type Plan } from "../src/plan.ts";
+import {
+  validate,
+  transition,
+  scope,
+  type Plan,
+  type Segment,
+} from "../src/plan.ts";
 import { archive } from "./archive.ts";
 import { demoAccounts } from "../src/demo-accounts.ts";
 class Failure extends Error {
@@ -34,13 +40,24 @@ const fail = (code: number): never => {
   throw new Failure(code);
 };
 type User = {
+  tenant: string;
+  vrf: string;
   id: string;
   label: string;
   role: string;
   provider: string;
   rights: string[];
 };
-const columns = "a.id,a.label,a.provider,a.role,p.rights";
+const columns = "a.id,a.label,a.provider,a.role,p.rights,a.tenant,a.vrf";
+const binding = {
+  tenant: z.string().trim().max(120),
+  vrf: z.string().trim().max(120),
+};
+const visible = (user: User, n: Segment) =>
+  user.rights.includes("manage") || scope(user) === scope(n);
+function project(user: User, plan: Plan): Plan {
+  return { version: 1, nets: plan.nets.filter((n) => visible(user, n)) };
+}
 const userQuery =
   "SELECT " +
   columns +
@@ -86,7 +103,7 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
   };
   const db = database(),
     app = Fastify({
-      bodyLimit: sandbox ? 128_000 : 20_000_000,
+      bodyLimit: 256_000,
       requestTimeout: 30000,
       trustProxy: process.env.TRUSTED_PROXY || false,
     });
@@ -158,7 +175,12 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     "third-party-licenses.txt",
   ])
     app.get("/" + file, async (_, res) => res.sendFile(file));
-  app.get("/health", async () => {
+  app.get("/health", async (_, reply) => {
+    if (sandbox)
+      reply
+        .header("Access-Control-Allow-Origin", "https://wm87.github.io")
+        .header("Cross-Origin-Resource-Policy", "cross-origin")
+        .header("Cache-Control", "no-store");
     await db.query("SELECT revision FROM nk.inventory");
     return { ready: true, sandbox };
   });
@@ -313,70 +335,131 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     return { ok: true };
   });
   app.get("/api/plan", async (req) => {
-    await authorized(req, "read");
+    const user = await authorized(req, "read");
     const { known } = z.object({ known: z.uuid().optional() }).parse(req.query);
-    return (
+    const row = (
       await db.query(
         "SELECT revision,CASE WHEN revision IS DISTINCT FROM $1::uuid THEN plan END AS plan FROM nk.inventory",
         [known ?? null],
       )
     ).rows[0];
+    return { ...row, plan: row.plan && project(user, row.plan) };
   });
-  app.put("/api/plan", async (req) => {
-    await authorized(req, "write");
-    const body = z
-      .object({ revision: z.uuid(), plan: z.unknown() })
-      .parse(req.body);
-    const proposed = (() => {
-      try {
-        return validate(body.plan);
-      } catch {
-        return fail(422);
-      }
-    })();
-    return transaction(db, async (c) => {
-      const actor = await authorized(req, "write", c);
-      const before = (
-        await c.query("SELECT revision,plan FROM nk.inventory FOR UPDATE")
-      ).rows[0];
-      if (before.revision !== body.revision) fail(409);
-      const plan = (() => {
+  app.get("/api/history", async (req) => {
+    const actor = await authorized(req, "read");
+    const { before } = z
+      .object({
+        before: z
+          .string()
+          .regex(/^\d{1,18}$/)
+          .optional(),
+      })
+      .parse(req.query);
+    return (
+      await db.query(
+        "SELECT seq,entry FROM nk.history WHERE ($1::text IS NULL OR domain=$1) AND ($2::bigint IS NULL OR seq<$2) ORDER BY seq DESC LIMIT 100",
+        [actor.rights.includes("manage") ? null : scope(actor), before ?? null],
+      )
+    ).rows;
+  });
+  const planLimit = sandbox
+    ? 8 * 1024 * 1024
+    : Number(process.env.NETKIT_PLAN_BYTES ?? 64 * 1024 * 1024);
+  if (!Number.isSafeInteger(planLimit) || planLimit < 1024)
+    throw Error("Invalid NETKIT_PLAN_BYTES");
+  app.put(
+    "/api/plan",
+    {
+      bodyLimit: planLimit,
+      onRequest: async (req) => {
+        await authorized(req, "write");
+      },
+      config: { rateLimit: { max: sandbox ? 30 : 120, timeWindow: 60000 } },
+    },
+    async (req) => {
+      await authorized(req, "write");
+      const body = z
+        .object({ revision: z.uuid(), plan: z.unknown() })
+        .parse(req.body);
+      const proposed = (() => {
         try {
-          return transition(
-            before.plan,
-            proposed,
-            actor.id,
-            actor.rights.includes("manage"),
-          );
+          return validate(body.plan);
         } catch {
-          return fail(403);
+          return fail(422);
         }
       })();
-      const old = new Map((before.plan as Plan).nets.map((n) => [n.id, n]));
-      const changed = plan.nets.filter(
-        (n) => !isDeepStrictEqual(old.get(n.id), n),
-      );
-      for (const n of plan.nets) old.delete(n.id);
-      const { rows } = await c.query(
-        "UPDATE nk.inventory SET plan=$1,revision=gen_random_uuid() RETURNING revision,plan",
-        [plan],
-      );
-      await audit(c, actor.id, "inventory.updated", {
-        from: before.revision,
-        to: rows[0].revision,
-        removed: [...old.keys()],
-        changed,
+      return transaction(db, async (c) => {
+        const actor = await authorized(req, "write", c);
+        const before = (
+          await c.query("SELECT revision,plan FROM nk.inventory FOR UPDATE")
+        ).rows[0];
+        if (before.revision !== body.revision) fail(409);
+        if (proposed.nets.some((n) => !visible(actor, n))) fail(403);
+        const hidden = (before.plan as Plan).nets.filter(
+          (n) => !visible(actor, n),
+        );
+        const reserved = new Set(hidden.map((n) => n.id));
+        if (proposed.nets.some((n) => reserved.has(n.id))) fail(403);
+        const updated = (() => {
+          try {
+            return transition(
+              before.plan,
+              { version: 1, nets: [...hidden, ...proposed.nets] },
+              actor.id,
+              actor.rights.includes("manage"),
+            );
+          } catch {
+            return fail(403);
+          }
+        })();
+        const plan: Plan = { version: 1, nets: updated.nets };
+        if (
+          Buffer.byteLength(
+            JSON.stringify({ revision: before.revision, plan }),
+          ) > planLimit
+        )
+          fail(413);
+        await c.query(
+          "INSERT INTO nk.history(domain,entry) SELECT item->>'domain',item FROM jsonb_array_elements($1::jsonb) item",
+          [JSON.stringify(updated.changes)],
+        );
+        const old = new Map((before.plan as Plan).nets.map((n) => [n.id, n]));
+        const changed = plan.nets.filter(
+          (n) => !isDeepStrictEqual(old.get(n.id), n),
+        );
+        for (const n of plan.nets) old.delete(n.id);
+        const { rows } = await c.query(
+          "UPDATE nk.inventory SET plan=$1,revision=gen_random_uuid() RETURNING revision,plan",
+          [plan],
+        );
+        await audit(c, actor.id, "inventory.updated", {
+          from: before.revision,
+          to: rows[0].revision,
+          removed: [...old.keys()],
+          changed,
+        });
+        await c.query(notify, ["plan"]);
+        return {
+          revision: rows[0].revision,
+          plan: {
+            ...project(actor, plan),
+            changes: updated.changes
+              .filter(
+                (h) =>
+                  actor.rights.includes("manage") || h.domain === scope(actor),
+              )
+              .slice(-1),
+          },
+        };
       });
-      await c.query(notify, ["plan"]);
-      return rows[0];
-    });
-  });
+    },
+  );
   app.get("/api/admin", async (req) => {
     await authorized(req, "manage");
     return {
       users: (
         await db.query(
-          "SELECT id,label,role,provider,managed,disabled FROM nk.accounts ORDER BY label",
+          "SELECT id,label,role,provider,managed,disabled,tenant,vrf FROM nk.accounts ORDER BY label",
         )
       ).rows,
       roles: (await db.query("SELECT * FROM nk.permissions ORDER BY role"))
@@ -385,8 +468,10 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
   });
   app.post("/api/users", async (req) => {
     await authorized(req, "manage");
-    const { name, access } = z
+    const { name, access, tenant, vrf } = z
       .object({
+        tenant: binding.tenant.default(""),
+        vrf: binding.vrf.default(""),
         name: z.string().regex(/^[a-zA-Z0-9._-]{2,64}$/),
         access: role,
       })
@@ -405,8 +490,8 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
       }
       const user = (
         await c.query(
-          "INSERT INTO nk.accounts(provider,subject,label,role,password) VALUES('local',$1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",
-          [name.toLowerCase(), name, access, encoded],
+          "INSERT INTO nk.accounts(provider,subject,label,role,password,tenant,vrf) VALUES('local',$1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id",
+          [name.toLowerCase(), name, access, encoded, tenant, vrf],
         )
       ).rows[0];
       if (!user) fail(409);
@@ -414,6 +499,8 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
         id: user.id,
         name,
         role: access,
+        tenant,
+        vrf,
       });
       return { password };
     });
@@ -425,6 +512,8 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
         access: role,
         disabled: z.boolean(),
         managed: z.boolean(),
+        tenant: binding.tenant.optional(),
+        vrf: binding.vrf.optional(),
       })
       .parse(req.body);
     return transaction(db, async (c) => {
@@ -442,8 +531,15 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
       )
         fail(403);
       const { rowCount } = await c.query(
-        "UPDATE nk.accounts SET role=$1,disabled=$2,managed=$3 WHERE id=$4",
-        [data.access, data.disabled, data.managed, data.id],
+        "UPDATE nk.accounts SET role=$1,disabled=$2,managed=$3,tenant=COALESCE($5,tenant),vrf=COALESCE($6,vrf) WHERE id=$4",
+        [
+          data.access,
+          data.disabled,
+          data.managed,
+          data.id,
+          data.tenant,
+          data.vrf,
+        ],
       );
       if (!rowCount) fail(404);
       await c.query("DELETE FROM nk.sessions WHERE account=$1", [data.id]);
@@ -504,7 +600,7 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     });
   });
   app.get("/api/audit", async (req) => {
-    await authorized(req, "audit");
+    const actor = await authorized(req, "audit");
     const { before } = z
       .object({
         before: z
@@ -524,6 +620,11 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
         "SELECT count(*) FROM nk.audit a LEFT JOIN nk.archive b USING(seq) WHERE b.seq IS NULL",
       )
     ).rows[0].count;
+    if (!actor.rights.includes("manage"))
+      for (const item of entries) {
+        const { seq, at, action } = JSON.parse(item.body);
+        item.body = JSON.stringify({ seq, at, action, redacted: true });
+      }
     return { entries, archive: !!process.env.AUDIT_BUCKET, pending };
   });
   app.get(

@@ -18,6 +18,14 @@ CREATE TABLE IF NOT EXISTS nk.accounts(
  managed boolean NOT NULL DEFAULT false,
  UNIQUE(provider,subject)
 );
+ALTER TABLE nk.accounts ADD COLUMN IF NOT EXISTS tenant text NOT NULL DEFAULT '';
+ALTER TABLE nk.accounts ADD COLUMN IF NOT EXISTS vrf text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS nk.history(
+ seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ domain text NOT NULL, entry jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_scope ON nk.history(domain,seq DESC);
+GRANT SELECT,INSERT ON nk.history TO netkit_runtime;
 CREATE TABLE IF NOT EXISTS nk.sessions(
  token text PRIMARY KEY, account uuid NOT NULL REFERENCES nk.accounts(id),
  expires timestamptz NOT NULL
@@ -28,6 +36,9 @@ CREATE TABLE IF NOT EXISTS nk.inventory(
  singleton boolean PRIMARY KEY CHECK(singleton), revision uuid NOT NULL DEFAULT gen_random_uuid(),plan jsonb NOT NULL
 );
 INSERT INTO nk.inventory(singleton,plan) VALUES(true,'{"version":1,"nets":[]}') ON CONFLICT DO NOTHING;
+INSERT INTO nk.history(domain,entry)
+ SELECT 'legacy', item FROM nk.inventory CROSS JOIN LATERAL jsonb_array_elements(plan->'changes') item;
+UPDATE nk.inventory SET plan=plan-'changes' WHERE plan ? 'changes';
 CREATE TABLE IF NOT EXISTS nk.audit(
  seq bigint PRIMARY KEY, body text NOT NULL, signature text NOT NULL UNIQUE
 );

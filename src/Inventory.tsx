@@ -165,7 +165,22 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
     const { kind, index } = editor;
     if (kind === "net") {
       const prev =
-        index < 0 ? { id: crypto.randomUUID(), hosts: [], pools: [] } : s;
+        index < 0
+          ? {
+              id: crypto.randomUUID(),
+              hosts: [],
+              pools: [],
+              ...(account &&
+              !account.rights.includes("manage") &&
+              (account.tenant || account.vrf)
+                ? {
+                    tenant: account.tenant,
+                    vrf: account.vrf,
+                    state: "pending" as const,
+                  }
+                : {}),
+            }
+          : s;
       put({
         ...prev,
         site: data.site,
@@ -341,8 +356,6 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
       </form>
     );
   }
-  const rows = inventoryRows(plan);
-  const sites = new Set(plan.nets.map((n) => n.site.toLowerCase())).size;
   if (!readable)
     return (
       <section>
@@ -358,6 +371,7 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
         {snapshot && (
           <Suite
             plan={plan}
+            revision={snapshot.revision}
             writable={!!writable && !busy}
             manage={!team || !!account?.rights.includes("manage")}
             commit={commit}
@@ -365,6 +379,8 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
         )}
       </>
     );
+  const rows = inventoryRows(plan);
+  const sites = new Set(plan.nets.map((n) => n.site.toLowerCase())).size;
   return (
     <section className={writable ? "planner" : "planner readonly"}>
       <h2>
@@ -415,8 +431,8 @@ export function Inventory({ id, seed }: { id: number; seed: string }) {
                   e.target.value = "";
                   if (!file) return;
                   try {
-                    if (file.size > 20000000)
-                      throw Error(t("Maximal 20 MB.", "Maximum 20 MB."));
+                    if (file.size > 128 * 1024 * 1024)
+                      throw Error(t("Maximal 128 MiB.", "Maximum 128 MiB."));
                     const data = validate(JSON.parse(await file.text()));
                     if (
                       confirm(

@@ -18,17 +18,20 @@ export function Space({
   nets,
   draft,
   move,
+  apply,
 }: {
   base: string;
   c: Config;
   nets: Segment[];
   draft: Segment[];
   move: (id: string, cidr: string) => void;
+  apply?: (moves: ReturnType<typeof compact>["moves"]) => void;
 }) {
   const [zoom, focus] = useState(base),
     [id, choose] = useState(""),
     [resize, setSize] = useState("");
   const root = network(zoom),
+    drafts = new Set(draft),
     stored = inventory(nets, c, root),
     planned = inventory(draft, c, root),
     items = [...stored, ...planned].sort((a, b) =>
@@ -100,6 +103,11 @@ export function Space({
               {m.s.name} · {m.s.cidr} → {m.cidr}
             </p>
           ))}
+          {apply && (
+            <button className="run" onClick={() => apply(result.moves)}>
+              {t("Verschiebungen übernehmen", "Apply relocations")}
+            </button>
+          )}
         </>
       ) : (
         t(
@@ -147,7 +155,7 @@ export function Space({
             title={s.name + " · " + s.cidr}
             aria-label={s.cidr}
             key={s.id}
-            className={draft.includes(s) ? "new" : "used"}
+            className={drafts.has(s) ? "new" : "used"}
             style={{
               left: percent(a.start - root.start) + "%",
               width:
@@ -229,12 +237,7 @@ export function Space({
         </div>
       </details>
       <details>
-        <summary>
-          {t(
-            "Bestand defragmentieren · Simulation",
-            "Compact inventory · simulation",
-          )}
-        </summary>
+        <summary>{t("Bestand defragmentieren", "Compact inventory")}</summary>
         {optimize()}
       </details>
     </section>

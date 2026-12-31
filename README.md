@@ -4,7 +4,7 @@
 > **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle, berufliche, organisatorische und produktive Nutzung sind untersagt. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
 
 [![Einzelplatz-Demo öffnen](https://img.shields.io/badge/Einzelplatz-Demo-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
-[![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87-netkit-team.hostless.app/)
+[![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87.github.io/netkit-demo/#team)
 
 [![NetKit CI](https://github.com/wm87/netkit/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/check.yml)
 [![NetKit macOS](https://github.com/wm87/netkit/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/wm87/netkit/actions/workflows/macos.yml)
@@ -26,7 +26,7 @@ Die [Einzelplatz-Demo](https://wm87.github.io/netkit-demo/) enthält alle 17 Wer
 
 ## Subnetting Suite
 
-**[Direkt zur Einzelplatz-Suite](https://wm87.github.io/netkit-demo/#suite)** · **[Im Team ausprobieren](https://wm87-netkit-team.hostless.app/#suite)** · [Rechenkern](src/subnets.ts) · [Testfälle](tests/suite.test.js)
+**[Direkt zur Einzelplatz-Suite](https://wm87.github.io/netkit-demo/#suite)** · **[Team-Demo mit automatischer Serverwahl](https://wm87.github.io/netkit-demo/#team)** · [Hostless direkt](https://wm87-netkit-team.hostless.app/#suite) · [Render direkt](https://wm87-netkit-team.onrender.com/#suite) · [Rechenkern](src/subnets.ts) · [Testfälle](tests/suite.test.js)
 
 [![NetKit Subnetting Suite mit Dual-Stack-Bedarf, Adressvergabe und Wachstumsreserve](docs/subnetting.png)](https://wm87.github.io/netkit-demo/#suite)
 
@@ -52,23 +52,38 @@ Transit;/31;/127;Campus;B;1;102
 Loopback;/32;/128;Campus;B;1;103
 ```
 
-`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite erzeugt bis zu 1.024 Teilnetze je Familie pro Durchlauf. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
+`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite berechnet die Gesamtzahl mit BigInt. Ab dem frei wählbaren Startindex erzeugt sie je Familie ein Fenster von bis zu 4.096 Einträgen. Den Index für weitere Bereiche wechseln. Jedes Fenster vor dem Wechsel speichern oder exportieren. Bei mehr als 4.094 VLANs die erste VLAN-ID leeren oder die Planung auf mehrere Standorte aufteilen. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
 
 ### Freigabe und Grenzen des Datenmodells
 
 1. Mit Schreibrecht einen Entwurf berechnen und **Freigabe beantragen** wählen. Anträge reservieren Platz. In der öffentlichen Team-Demo sind Änderungen für alle sichtbar. Bei bereits belegten VLANs einen eigenen fiktiven Standort verwenden.
 2. Unter **Freigaben** mit Verwaltungsrecht einzeln entscheiden oder alle offenen Anträge freigeben. Direkte Freigabe ist lokal und mit Verwaltungsrecht möglich. Der Server prüft den Übergang unter der Revisionssperre. Der bisherige IPAM-Editor unterstützt weiterhin direkte Einträge ohne Suite-Workflow.
-3. **Änderungen** zeigt die letzten 100 Netzänderungen. Das Team-Audit führt die separate Prüfkette. Das Ablaufdatum gilt einschließlich des gewählten UTC-Tages. Abgelaufene Einträge bleiben abrufbar und geben Adresse und VLAN bei der nächsten Berechnung frei.
+3. **Änderungen** zeigt die Historie mit 100 Einträgen pro Seite. Ältere Einträge bleiben abrufbar. Das Team-Audit führt die separate Prüfkette. Das Ablaufdatum gilt einschließlich des gewählten UTC-Tages. Abgelaufene Einträge bleiben abrufbar und geben Adresse und VLAN bei der nächsten Berechnung frei.
 
-Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfung. Leere Felder bezeichnen den Standardkontext. Die Tabelle kennzeichnet Überschneidungen in anderen Kontexten. Bestehende reine IPAM-Einträge ohne Kontext oder Workflow dürfen weiterhin in verschiedenen Standorten dieselben Adressen führen. Der Team-Bestand hat gemeinsame Leserechte. Mandant und VRF bieten **keine Zugriffstrennung**.
+Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfung. Leere Felder bezeichnen den Standardkontext. Die Tabelle kennzeichnet Überschneidungen in anderen Kontexten. Bestehende reine IPAM-Einträge ohne Kontext oder Workflow dürfen weiterhin in verschiedenen Standorten dieselben Adressen führen. **Der Teamserver beschränkt Konten ohne Verwaltungsrecht auf das zugewiesene Paar aus Mandant und VRF.** Unter **Team & Konto** beide Felder vergeben. Änderungen beenden bestehende Sitzungen des betroffenen Kontos. Administratoren sehen weiterhin den gesamten Bestand. Die Trennung erfolgt in der API innerhalb einer gemeinsamen Datenbank. Die eigenständige Einzelplatzversion hat keine Benutzerkonten.
 
-**Datenaustausch** – Die JSON-Auswahl liest NetKit-Pläne, [NetBox-Präfixe](https://netboxlabs.com/docs/netbox/v4.2/models/ipam/prefix/) und [phpIPAM-Subnetze](https://www.phpipam.net/api/api_documentation/) als Vorschau mit neuen IDs. Zur vollständigen Wiederherstellung einer NetKit-Sicherung den Import im IPAM verwenden. Die Fremdformate liefern JSON-Listen mit Präfix und Beschreibung für NetBox bzw. Subnetz, Maske, Beschreibung und konfigurierbarer `sectionId` für phpIPAM. Vor der Übernahme im Zielsystem lokale IDs für Mandanten, VRFs und VLANs zuordnen und das jeweilige API-Schema prüfen. Für phpIPAM jeden Eintrag einzeln übertragen. Die Suite kontaktiert keine externen IPAM-Server. Die öffentliche Team-Demo begrenzt Anfragen auf 128.000 Byte. Für größere Testpläne die Einzelplatzversion verwenden.
+**Datenaustausch** – Die JSON-Auswahl liest NetKit-Pläne, [NetBox-Präfixe](https://netboxlabs.com/docs/netbox/v4.2/models/ipam/prefix/) und [phpIPAM-Subnetze](https://www.phpipam.net/api/api_documentation/) als Vorschau mit neuen IDs. Zur vollständigen Wiederherstellung einer NetKit-Sicherung den Import im IPAM verwenden. Die Fremdformate liefern JSON-Listen mit Präfix und Beschreibung für NetBox bzw. Subnetz, Maske, Beschreibung und konfigurierbarer `sectionId` für phpIPAM. Vor der Übernahme im Zielsystem lokale IDs für Mandanten, VRFs und VLANs zuordnen und das jeweilige API-Schema prüfen. Für phpIPAM jeden Eintrag einzeln übertragen. Unter **Schnittstellen** erzeugt die Suite zusätzlich eine Profilvorlage für den optionalen [Synchronisierungsdienst](docs/connectors.md).
+
+### Größere Pläne, Änderungen und Anbindungen
+
+| Aufgabe | So funktioniert es |
+|---|---|
+| Große IPv6-Bereiche testen | IPv6, `::/0`, Modus **Anzahl Netze**, Anzahl `340282366920938463463374607431768211456`, Startindex `340282366920938463463374607431768211455` und leere VLAN-ID wählen. Die Vorschau liefert genau das letzte /128. Der Index verschiebt den Beginn der Suche um entsprechend viele Blockgrößen. Freie Lücken und die Vergabestrategie bestimmen die tatsächliche Zuweisung. |
+| Defragmentierung anwenden | Basisnetz und Kontext wählen, ohne offenen Entwurf **Bestand defragmentieren** aufklappen. Bei größerer zusammenhängender Lücke die Liste prüfen und **Verschiebungen übernehmen** bestätigen. Lokal oder als Administrator werden alle betroffenen IPAM-Einträge gemeinsam gespeichert. Externe Geräte bleiben unverändert. |
+| Team-Historie | Die Tabelle `nk.history` speichert Änderungen getrennt vom Plan. Der Endpunkt `GET /api/history?before=<seq>` paginiert nach absteigender Sequenz. Alte Einträge ohne eindeutigen Kontext sieht nur die Administration. Die separate Audit-Kette enthält die Ereignisse. Audit-Leser ohne Verwaltungsrecht erhalten Ereignistyp, Zeitpunkt und Sequenz ohne vertrauliche Nutzdaten. |
+| Datenvolumen | Die öffentliche Team-Demo erlaubt 8 MiB für Plan und Anfrage, der reguläre Server standardmäßig 64 MiB über `NETKIT_PLAN_BYTES`. Die Obergrenze schützt den gemeinsamen Speicher. Der JSON-Dateiimport prüft 128 MiB. Browser, Datenbank und Reverse-Proxy können die tatsächlich verarbeitbare Größe zusätzlich begrenzen. |
+| NetBox und phpIPAM | Der lokale Dienst kann Präfixe als Anträge einlesen, freigegebene Präfixe anlegen und eigene Beschreibungen aktualisieren. Die Betriebsart `--watch` wiederholt den Abgleich. Fremde Einträge und Löschungen bleiben der manuellen Prüfung vorbehalten. |
+| VRF und IPv6-PD | **Schnittstellen** zeigt Linux-VRF-Kommandos und Kea-Reservierungen für freigegebene Präfixe mit DUID. Den optionalen Worker auf einem eigenen Testsystem konfigurieren. Der Browser enthält keine Zugangsdaten zu externen Diensten. |
+
+[Einrichtung und Schutzmaßnahmen für die vier Anbindungen](docs/connectors.md) · [Automatisierte Schnittstellentests](tests/connectors.test.js)
+
+**Upgrade für bestehende Teaminstallationen** – Vor dem neuen Serverstart die Datenbank sichern und [die Schema-Migration](docs/operations.md#datenbank-initialisieren) ausführen. Lokale Docker-Installationen können `npm run team:init` erneut ausführen. Konten ohne Zuweisung starten im leeren Standardkontext. Die Migration übernimmt vorhandene Historieneinträge. Früher bereits verworfene Einträge lassen sich daraus nicht rekonstruieren.
 
 ## Mehrbenutzer-Demo
 
-**[Team-Demo im Browser öffnen ↗](https://wm87-netkit-team.hostless.app/)** · [Serverstatus und Version](https://wm87-netkit-team.hostless.app/health)
+**[Team-Demo mit automatischer Serverwahl öffnen ↗](https://wm87.github.io/netkit-demo/#team)** · [Hostless](https://wm87-netkit-team.hostless.app/#suite) · [Render](https://wm87-netkit-team.onrender.com/#suite) · [Serverstatus und Version](https://wm87-netkit-team.hostless.app/health)
 
-Alle Besucher teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
+Der Einstieg prüft zunächst Hostless und bei einem Fehler anschließend Render. Beide Server haben getrennte Testbestände. Die Serverwahl überträgt keine Sitzungen oder Daten. Der Ersatzserver kann beim ersten Aufruf anlaufen. Kostenlose Dienste bieten hier keine garantierte Verfügbarkeit. Bei Ausfall beider Server bleibt die Einzelplatz-Demo separat nutzbar. Alle Besucher eines Servers teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
 
 Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
 
@@ -157,7 +172,7 @@ Der Assistent bindet PostgreSQL an `127.0.0.1:15482` und verwendet das benannte 
 
 | Bereich | Werkzeuge und Grenzen |
 |---|---|
-| Adressierung | **IP-Rechner**, **Subnetzplaner**, **VLSM-Rechner**. IPv4 und IPv6 mit BigInt, bis zu 256 Teilnetze ab frei wählbarem Index, VLSM für bis zu 1.024 IPv4-Bedarfswerte. |
+| Adressierung | **IP-Rechner**, **Subnetzplaner**, **VLSM-Rechner**. IPv4 und IPv6 mit BigInt, bis zu 256 Teilnetze ab frei wählbarem Index, VLSM für mehrere IPv4-Bedarfswerte. |
 | Bereiche | **CIDR-Aggregation**, **Bereich zu CIDR**, **Netzvergleich**. Aggregation von bis zu 2.048 Eingaben derselben Adressfamilie. |
 | Konvertierung | **IP-Konverter**, **MAC & EUI-64**, **Bandbreite**. Binär-, Hex-, Dezimal- und Reverse-DNS-Darstellung, Link-Local und Übertragungszeiten. |
 | Planung | **Subnetzbaum**, **IPAM**, **VLAN-Planer**, **DHCP-Planer**. Ein IPv4- und ein IPv6-Netz je VLAN und Standort, DHCPv4 mit Ausschlüssen und Reservierungen. |
@@ -191,12 +206,17 @@ flowchart TB
   end
   subgraph Teamserver
     Proxy["TLS-Reverse-Proxy"] --> API["Fastify · Node.js"]
-    API --> Auth["Sitzungen und Rollen"]
+    API --> Auth["Sitzungen · Rollen · Mandant und VRF"]
+    API --> History["Änderungen nach Adressraum"]
+    History --> PG
     API --> Plan["Zod und fachliche Prüfungen"]
     Plan -->|Transaktion| PG[("PostgreSQL 18")]
     Auth --> PG
     PG -->|LISTEN / NOTIFY| API
   end
+  PG <--> Sync["Optionaler Sync-Dienst"]
+  Sync <--> Targets["NetBox und phpIPAM"]
+  Sync --> Network["Linux-VRF und Kea DHCPv6"]
   UI -->|HTTPS| Proxy
   Proxy -->|Server-Sent Events| UI
   Auth -->|LDAPS| AD["Active Directory"]
@@ -231,11 +251,11 @@ sequenceDiagram
     end
 ```
 
-- **Konsistenz** – Der Server validiert den gesamten Bestand und vergleicht seine Revisions-ID unter einer Zeilensperre. Bei einem Konflikt liefert er HTTP 409. Eingaben sichern, den aktuellen Stand laden und die Änderung erneut prüfen.
+- **Konsistenz** – Der Server validiert die eingereichte Ansicht, behält ausgeblendete Bereiche bei und vergleicht seine Revisions-ID unter einer Zeilensperre. Bei einem Konflikt liefert er HTTP 409. Eingaben sichern, den aktuellen Stand laden und die Änderung erneut prüfen.
 - **Live-Aktualisierung** – Nach dem Commit sendet PostgreSQL eine Benachrichtigung. Der Browser erhält einen Aktualisierungsimpuls und lädt die berechtigte Ansicht neu. Beim Bearbeiten pausiert das automatische Nachladen.
 - **Datenmodell** – Die Netzplanung liegt als versioniertes JSONB-Dokument vor. Alle Standorte teilen sich eine Revision. Auch unabhängige Änderungen können daher kollidieren. Die Lösung ist für einen gemeinsamen Bestand ausgelegt. Standortnamen sind keine Zugriffsgrenzen.
 - **Datenschutz** – Berechnungen und Berichtserstellung laufen im Browser. Bestandsdaten und Kontoverwaltung verwenden im Teammodus die Server-API. Sicherungen, Berichte und Audit-Details können vertrauliche Infrastrukturdaten enthalten.
-- **Einsatzgrenze** – NetKit plant Konfigurationen. Es liest keine aktiven DHCP-Leases aus und ändert keine Netzwerkgeräte.
+- **Einsatzgrenze** – NetKit liest keine aktiven DHCP-Leases aus. Nur der separat gestartete Worker mit expliziter Schreibfreigabe kann externe Systeme ändern. Tests mit simulierten Antworten ersetzen keine Abnahme am Zielsystem. Es liegt keine unabhängige Sicherheits-, Last- oder Compliance-Zertifizierung vor.
 
 ### Welche Daten werden wo gespeichert?
 

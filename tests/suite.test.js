@@ -40,7 +40,23 @@ test("Exact capacity, growth and subnet counts", () => {
   assert.equal(dimension(b, "64x17", 0, false).p, 59);
   assert.equal(dimension(b, "h" + (1n << 128n), 0, false).p, 0);
   assert.throws(() => dimension(b, "/129", 0, false));
-  assert.throws(() => dimension(a, "s1025", 0, false));
+  assert.equal(dimension(a, "s1025", 0, false).count, 1025n);
+  const huge = design(
+    {
+      ...initial,
+      family: "IPv6",
+      mode: "count",
+      v6: "::/0",
+      six: String(1n << 128n),
+      offset: String((1n << 128n) - 1n),
+      vlan: "",
+    },
+    [],
+  );
+  assert.equal(
+    huge.result[0].cidr,
+    "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128",
+  );
   assert.equal(zones(b)[0], "ip6.arpa.");
   assert.equal(zones(network("2001:db8::/61")).length, 8);
   assert.deepEqual(zones(network("2001:db8::/32")), [

@@ -17,7 +17,7 @@ Der Container startet als Benutzer postgres mit schreibgeschütztem Root-Dateisy
 
 Der gemeinsame Countdown beginnt nach dem Einspielen der Daten. Beim Ablauf schließt der Prozess die Verbindungen, verwirft die jeweilige Demo-Datenbank und legt eine neue mit eigenem Audit-Schlüssel an. Kurzzeitig ist der Server nicht erreichbar. Die Oberfläche kehrt zur Rollenwahl zurück. Ein Neustart verwirft den Stand ebenfalls. Das Audit ist nur innerhalb eines Durchlaufs einsehbar. Heruntergeladene Dateien auf den Endgeräten bleiben erhalten.
 
-Die Demo erlaubt maximal 24 Konten einschließlich der Startkonten und begrenzt Anfragen auf 128.000 Byte pro Body. Große Importe können deshalb scheitern. Die Konfiguration des normalen Teamservers ist unabhängig.
+Die Demo erlaubt maximal 24 Konten einschließlich der Startkonten und begrenzt Plananfragen und den gespeicherten Plan auf 8 MiB. Übrige API-Anfragen haben ein Limit von 256.000 Byte. Die Historie wächst separat bis zum Demo-Reset. Große Importe können deshalb scheitern. Die Konfiguration des normalen Teamservers ist unabhängig.
 
 ## Automatisierter Test
 

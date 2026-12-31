@@ -14,26 +14,35 @@ import { readExchange } from "./exchange";
 import { Space } from "./Space";
 import { Documents } from "./Documents";
 import "./suite.css";
+import { useAccount, team } from "./Team";
+import { Journal } from "./Journal";
+import { Provision } from "./ProvisionPanel";
 
 export function Suite({
+  revision,
   plan,
   writable,
   manage,
   commit,
 }: {
+  revision: string;
   plan: Plan;
   writable: boolean;
   manage: boolean;
   commit: (p: Plan) => Promise<void>;
 }) {
-  const [c, set] = useState(initial),
+  const user = useAccount(),
+    defaults = manage
+      ? initial
+      : { ...initial, tenant: user?.tenant ?? "", vrf: user?.vrf ?? "" };
+  const [c, set] = useState(defaults),
     [preview, show] = useState<ReturnType<typeof design>>(),
     [message, warn] = useState(""),
     [comparison, compare] = useState<string[]>([]),
     [tab, open] = useState(0);
   const stored = plan.nets,
-    draft =
-      preview?.result.filter((s) => !stored.some((n) => n.id === s.id)) ?? [],
+    ids = new Set(stored.map((s) => s.id)),
+    draft = preview?.result.filter((s) => !ids.has(s.id)) ?? [],
     all = [...stored, ...draft];
   const modes = {
     hosts: t("Hosts IPv4 · Präfix IPv6", "IPv4 hosts · IPv6 prefix"),
@@ -60,6 +69,7 @@ export function Suite({
         {label}
         <input
           type={type}
+          disabled={team && !manage && (k === "tenant" || k === "vrf")}
           value={String(c[k])}
           maxLength={120}
           onChange={(e) => update({ [k]: e.target.value })}
@@ -88,7 +98,7 @@ export function Suite({
               prefix: ["24", "64"],
               lan: ["120", "16"],
             }[value] ?? ["120", "64"];
-            update({ mode: value, four, six, growth: "0" });
+            update({ mode: value, four, six, growth: "0", offset: "0" });
           }}
         >
           {Object.entries(values).map(([v, n]) => (
@@ -173,7 +183,7 @@ export function Suite({
   }
   async function load(file: File) {
     try {
-      if (file.size > 20000000) throw Error("20 MB");
+      if (file.size > 128 * 1024 * 1024) throw Error("128 MiB");
       const data = readExchange(JSON.parse(await file.text()), c.site);
       show({
         result: data.nets.map((s) => ({
@@ -182,6 +192,7 @@ export function Suite({
           state: "pending",
         })),
         sizes: new Map(),
+        total: 0n,
         hierarchy: [],
       });
       warn("");
@@ -233,6 +244,7 @@ export function Suite({
           "IPAM · " + stored.length,
           t("Freigaben", "Approvals") + " · " + pending.length,
           t("Änderungen", "Changes"),
+          t("Schnittstellen", "Connectors"),
         ].map((n, i) => (
           <button key={i} aria-pressed={tab === i} onClick={() => open(i)}>
             {n}
@@ -281,7 +293,17 @@ export function Suite({
               {["hosts", "addresses", "count", "lan", "mixed"].includes(
                 c.mode,
               ) && input("growth", t("Wachstum (%)", "Growth (%)"))}
+              {!mixed &&
+                input("offset", t("Startindex ab 0", "Start index from 0"))}
             </div>
+            {!mixed && (
+              <p>
+                {t(
+                  "Je Durchlauf bis zu 4.096 Blöcke pro Familie ab Startindex. Für große Bereiche die erste VLAN-ID leeren.",
+                  "Up to 4,096 blocks per family from the start index. Clear the first VLAN ID for large ranges.",
+                )}
+              </p>
+            )}
             {mixed && (
               <label>
                 {t(
@@ -340,7 +362,7 @@ export function Suite({
               <button className="run" onClick={calculate}>
                 {t("Plan berechnen", "Calculate plan")}
               </button>
-              <button onClick={() => update(initial)}>
+              <button onClick={() => update(defaults)}>
                 {t("Beispiel laden", "Load example")}
               </button>
               <label className="import">
@@ -376,6 +398,40 @@ export function Suite({
                     ))}
                   </details>
                 ) : null}
+                {preview && preview.total > 4096n && (
+                  <p>
+                    {t(
+                      "Gesamtbedarf je größter Familie",
+                      "Largest family count",
+                    )}{" "}
+                    · {fmt(preview.total)} ·{" "}
+                    {BigInt(c.offset) > 0n && (
+                      <button
+                        onClick={() =>
+                          update({
+                            offset: String(
+                              BigInt(c.offset) > 4096n
+                                ? BigInt(c.offset) - 4096n
+                                : 0n,
+                            ),
+                          })
+                        }
+                      >
+                        {t("Vorheriger Bereich", "Previous range")}
+                      </button>
+                    )}
+                    {BigInt(c.offset) + 4096n < preview.total && (
+                      <button
+                        onClick={() =>
+                          update({ offset: String(BigInt(c.offset) + 4096n) })
+                        }
+                      >
+                        {t("Nächster Startindex", "Next index")}{" "}
+                        {String(BigInt(c.offset) + 4096n)}
+                      </button>
+                    )}
+                  </p>
+                )}
                 {comparison.map((line) => (
                   <p key={line}>{line}</p>
                 ))}
@@ -459,6 +515,28 @@ export function Suite({
               nets={stored}
               draft={draft}
               move={move}
+              apply={
+                manage && writable && !draft.length
+                  ? (moves) => {
+                      if (
+                        !confirm(
+                          t(
+                            "Diese Änderungen im IPAM verbindlich speichern?",
+                            "Commit these changes to IPAM?",
+                          ),
+                        )
+                      )
+                        return;
+                      const byId = new Map(moves.map((m) => [m.s.id, m.cidr]));
+                      save(
+                        stored.map((s) => ({
+                          ...s,
+                          cidr: byId.get(s.id) ?? s.cidr,
+                        })),
+                      );
+                    }
+                  : undefined
+              }
             />
           ))}
         </>
@@ -508,25 +586,8 @@ export function Suite({
           ))}
         </section>
       )}
-      {tab === 3 && (
-        <section>
-          <h2>{t("Letzte 100 Netzänderungen", "Last 100 prefix changes")}</h2>
-          {plan.changes
-            ?.slice()
-            .reverse()
-            .map((h, i) => (
-              <details key={i}>
-                <summary>
-                  {new Date(h.at).toLocaleString()} · {h.by} ·{" "}
-                  {(h.to || h.from).split(" · ")[0]}
-                </summary>
-                <p>
-                  {h.from || "–"} → {h.to || "–"}
-                </p>
-              </details>
-            ))}
-        </section>
-      )}
+      {tab === 3 && <Journal key={revision} plan={plan} />}
+      {tab === 4 && <Provision nets={stored} />}
     </div>
   );
 }

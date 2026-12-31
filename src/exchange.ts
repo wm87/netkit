@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { network } from "./net.ts";
 import { t } from "./language.ts";
 import { expired, scope, validate, type Segment } from "./plan.ts";
-import { gateway, overlaps, zones, integer } from "./subnets.ts";
+import { gateway, zones, integer } from "./subnets.ts";
 export function headings() {
   return [
     "#",
@@ -37,14 +37,26 @@ export function headings() {
 export function table(nets: Segment[], all: Segment[]) {
   const list = all
     .filter((s) => !expired(s))
-    .map((s) => ({ id: s.id, a: network(s.cidr), scope: scope(s) }));
+    .map((s) => ({ id: s.id, a: network(s.cidr), scope: scope(s) }))
+    .sort((x, y) => Number(x.a.start - y.a.start));
+  const active = new Map<string, (typeof list)[number]>();
+  const flags = new Map<string, number>();
+  for (const item of list) {
+    for (const [id, other] of active) {
+      if (other.a.end < item.a.start) {
+        active.delete(id);
+        continue;
+      }
+      if (other.a.bits !== item.a.bits) continue;
+      const level = item.scope === other.scope ? 2 : 1;
+      flags.set(id, Math.max(flags.get(id) ?? 0, level));
+      flags.set(item.id, Math.max(flags.get(item.id) ?? 0, level));
+    }
+    active.set(item.id, item);
+  }
   return nets.map((s, i) => {
     const a = network(s.cidr),
-      domain = scope(s),
       pad = !a.v6 && a.p < 31 ? 1n : 0n;
-    const conflicts = list.filter(
-      (o) => o.id !== s.id && a.bits === o.a.bits && overlaps(a, o.a),
-    );
     return [
       String(i + 1),
       a.cidr,
@@ -62,9 +74,9 @@ export function table(nets: Segment[], all: Segment[]) {
               : t("Aktiv", "Active"),
       expired(s)
         ? "–"
-        : conflicts.some((o) => o.scope === domain)
+        : flags.get(s.id) === 2
           ? t("Überlappung", "Overlap")
-          : conflicts.length
+          : flags.has(s.id)
             ? t("Anderer Kontext", "Other scope")
             : "OK",
       a.show(a.start),
@@ -223,7 +235,7 @@ export function readExchange(input: unknown, site: string) {
   const list = Array.isArray(data)
     ? data
     : (data.results ?? data.data ?? [data]);
-  if (!list.length || list.length > 2048) throw Error("1–2048");
+  if (!list.length) throw Error(t("Leerer Import", "Empty import"));
   return validate({
     version: 1,
     nets: list.map((n) => ({

@@ -10,8 +10,10 @@
 - Für den Teamserver einen eigenen Ursprung wie `https://netkit.example.org` reservieren. Keine bestehende Offline-PWA unter demselben Ursprung betreiben.
 - Einen dedizierten PostgreSQL-Cluster mit unabhängiger Sicherung, einen TLS-Reverse-Proxy und eine Zeitquelle für alle Systeme einrichten.
 - Den Dienst unter einem eigenen unprivilegierten Systemkonto starten. Geheimnisse außerhalb von Repository, Webroot, Container-Image und Workflow-Protokollen verwalten.
-- Der Standort ist ein Planungsmerkmal. Alle Nutzer mit Leserecht sehen alle Standorte. Für organisatorisch getrennte Mandanten jeweils eigene Datenbanken, Instanzen, Schlüssel und Archiv-Buckets vorsehen.
+- Der Standort ist ein Planungsmerkmal. Konten ohne Verwaltungsrecht sehen nur Standorte ihres Mandanten und ihrer VRF. Administratoren verwalten alle Kontexte. Die API filtert den Bestand serverseitig. Revision, Audit-Kette und Benachrichtigungskanal werden instanzweit geteilt. Für organisatorisch getrennte Mandanten jeweils eigene Datenbanken, Instanzen, Schlüssel und Archiv-Buckets vorsehen.
 - Vor der Übernahme produktiver Daten Anmeldeverfahren, Kontosperrung, parallele Bearbeitung, Archivprüfung und Wiederherstellung mit Testdaten abnehmen.
+
+Vor einem Upgrade den Server stoppen, PostgreSQL sichern und die Migration mit den bisherigen Zugangsdaten erneut ausführen. Erst danach die Benutzerzuordnungen prüfen. Für [externe Schnittstellen](connectors.md) einen eigenen Worker einrichten.
 
 ## Installation
 

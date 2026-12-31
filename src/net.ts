@@ -192,8 +192,6 @@ export function vlsm(base: string, requests: string) {
       return Number(x);
     })
     .sort((x, y) => y - x);
-  if (sizes.length > 1024)
-    throw Error(t("Maximal 1.024 Teilnetze.", "Maximum 1,024 subnets."));
   let next = a.start;
   return sizes.map((count) => {
     let size = 1n,

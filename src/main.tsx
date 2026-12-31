@@ -988,8 +988,87 @@ function App() {
     </div>
   );
 }
+const primary = "https://wm87-netkit-team.hostless.app",
+  secondary = "https://wm87-netkit-team.onrender.com";
+function DemoEntry() {
+  const [unavailable, show] = useState(false);
+  useEffect(() => {
+    let live = true;
+    async function connect() {
+      for (const url of [primary, secondary]) {
+        if (!live) return;
+        try {
+          const res = await fetch(url + "/health", {
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(url === primary ? 5000 : 30000),
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (
+            live &&
+            data.ready &&
+            data.sandbox?.resetAt > Date.now() + 10000
+          ) {
+            location.replace(url + "/#suite");
+            return;
+          }
+        } catch {
+          continue;
+        }
+      }
+      if (live) show(true);
+    }
+    void connect();
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="app">
+      <main className="suite">
+        <section>
+          <h2>NetKit · Team-Demo</h2>
+          <p role="status">
+            {unavailable
+              ? t(
+                  "Beide Server sind momentan nicht erreichbar.",
+                  "Both servers are currently unavailable.",
+                )
+              : t("Verfügbarkeit wird geprüft …", "Checking availability …")}
+          </p>
+          <p>
+            {t(
+              "Beide Demos haben unabhängige Testdaten. Nur fiktive Daten verwenden.",
+              "Each demo has independent test data. Use fictional data only.",
+            )}
+          </p>
+          <div className="line">
+            <a href={primary + "/#suite"}>Hostless</a>
+            <a href={secondary + "/#suite"}>Render</a>
+            <a
+              href="./"
+              onClick={(e) => {
+                e.preventDefault();
+                location.replace(location.pathname);
+                location.reload();
+              }}
+            >
+              {t("Einzelplatz-Demo", "Single-user demo")}
+            </a>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
 createRoot(document.getElementById("root")!).render(
-  <TeamGate>
-    <App />
-  </TeamGate>,
+  demo && location.hash === "#team" ? (
+    <DemoEntry />
+  ) : (
+    <TeamGate>
+      <App />
+    </TeamGate>
+  ),
 );

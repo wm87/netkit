@@ -58,6 +58,8 @@ export function Reset() {
 export const demo = import.meta.env.MODE === "demo";
 export const team = !demo && !!document.querySelector("meta[name=netkit-team]");
 type User = {
+  tenant: string;
+  vrf: string;
   id: string;
   label: string;
   provider: string;
@@ -451,6 +453,14 @@ export function Account() {
               <select aria-label="Role" name="access">
                 <Roles />
               </select>
+              <label>
+                {t("Mandant", "Tenant")}
+                <input name="tenant" maxLength={120} />
+              </label>
+              <label>
+                VRF
+                <input name="vrf" maxLength={120} />
+              </label>
               <button>{t("Erstellen", "Create")}</button>
             </form>
             {password && (
@@ -467,7 +477,7 @@ export function Account() {
             )}
             {admin.users.map((u) => (
               <form
-                key={u.id + u.role + u.managed + u.disabled}
+                key={JSON.stringify(u)}
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fields = new FormData(e.currentTarget);
@@ -477,6 +487,8 @@ export function Account() {
                       access: fields.get("access"),
                       disabled: fields.has("disabled"),
                       managed: fields.has("managed"),
+                      tenant: fields.get("tenant"),
+                      vrf: fields.get("vrf"),
                     }),
                   );
                 }}
@@ -494,6 +506,18 @@ export function Account() {
                 </select>
                 {u.id !== user.id && !fixed(u.label) && (
                   <>
+                    <label>
+                      {t("Mandant", "Tenant")}
+                      <input
+                        name="tenant"
+                        maxLength={120}
+                        defaultValue={u.tenant}
+                      />
+                    </label>
+                    <label>
+                      VRF
+                      <input name="vrf" maxLength={120} defaultValue={u.vrf} />
+                    </label>
                     <label>
                       <input
                         type="checkbox"

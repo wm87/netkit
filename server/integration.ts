@@ -120,13 +120,21 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     const info = await (await request(a, "GET", "admin")).json();
     const u = info.users.find((v: { label: string }) => v.label === name);
     assert.equal(
-      (await request(a, "PATCH", "users", { ...u, access: "editor" })).status(),
+      (
+        await request(a, "PATCH", "users", {
+          ...u,
+          access: "editor",
+          tenant: name,
+          vrf: "blue",
+        })
+      ).status(),
       200,
     );
     assert.equal((await request(b, "GET", "plan")).status(), 401);
     const editor = await browser.newPage();
     await login(editor, name, password);
     const draft = await (await request(editor, "GET", "plan")).json();
+    assert.deepEqual(draft.plan.nets, []);
     const subnet = {
       id: name,
       name,
@@ -144,6 +152,17 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     draft.plan.nets.push(subnet);
     assert.equal((await request(editor, "PUT", "plan", draft)).status(), 403);
     subnet.state = "pending";
+    for (const foreign of [{ tenant: "" }, { vrf: "red" }]) {
+      assert.equal(
+        (
+          await request(editor, "PUT", "plan", {
+            revision: draft.revision,
+            plan: { version: 1, nets: [{ ...subnet, ...foreign }] },
+          })
+        ).status(),
+        403,
+      );
+    }
     const createdPlan = await request(editor, "PUT", "plan", draft);
     assert.equal(createdPlan.status(), 200);
     const approval = await createdPlan.json();
@@ -152,10 +171,51 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       (await request(editor, "PUT", "plan", approval)).status(),
       403,
     );
-    const approved = await request(a, "PUT", "plan", approval);
+    const global = await (await request(a, "GET", "plan")).json();
+    assert.ok(
+      global.plan.nets.some(
+        (s: { site: string; cidr: string }) =>
+          s.site === name && s.cidr === "10.0.0.0/24",
+      ),
+    );
+    global.plan.nets.find((s: { id: string }) => s.id === name).state =
+      "approved";
+    const approved = await request(a, "PUT", "plan", global);
     assert.equal(approved.status(), 200);
     assert.equal((await approved.json()).plan.changes.at(-1).id, name);
+    const scoped = await (await request(editor, "GET", "history")).json();
+    assert.equal(scoped.length, 2);
+    assert.ok(
+      scoped.every((r: { entry: { id: string } }) => r.entry.id === name),
+    );
+    assert.equal(
+      (await (await request(editor, "GET", "plan")).json()).plan.nets.length,
+      1,
+    );
     assert.equal((await request(a, "PUT", "plan", approval)).status(), 409);
+    const bulk = await (await request(editor, "GET", "plan")).json();
+    for (let i = 0; i < 1100; i++)
+      bulk.plan.nets.push({
+        ...subnet,
+        id: name + "-" + i,
+        vlan: "",
+        state: "pending",
+        cidr: "2001:db8:41:" + i.toString(16) + "::/64",
+      });
+    assert.ok(JSON.stringify(bulk).length > 128000);
+    assert.equal((await request(editor, "PUT", "plan", bulk)).status(), 200);
+    const newest = await (await request(editor, "GET", "history")).json();
+    assert.equal(newest.length, 100);
+    const older = await (
+      await request(editor, "GET", "history?before=" + newest.at(-1).seq)
+    ).json();
+    assert.equal(older.length, 100);
+    assert.ok(BigInt(older[0].seq) < BigInt(newest.at(-1).seq));
+    const reset = await (await request(a, "GET", "plan")).json();
+    reset.plan.nets = reset.plan.nets.filter(
+      (n: { tenant: string }) => n.tenant !== name,
+    );
+    assert.equal((await request(a, "PUT", "plan", reset)).status(), 200);
     await editor.close();
     await a.getByText("Team & Konto", { exact: true }).click();
     await a

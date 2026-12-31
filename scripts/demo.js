@@ -23,6 +23,33 @@ try {
     if (new URL(req.url()).pathname.includes("/api/")) failures.push(req.url());
   });
   const url = env.DEMO_URL ?? server.resolvedUrls.local[0];
+  if (server) {
+    const chooser = await browser.newPage({ serviceWorkers: "block" });
+    await chooser.route(
+      "https://wm87-netkit-team.hostless.app/health",
+      (route) =>
+        route.fulfill({
+          status: 503,
+          headers: { "Access-Control-Allow-Origin": "*" },
+        }),
+    );
+    await chooser.route(
+      "https://wm87-netkit-team.onrender.com/health",
+      (route) =>
+        route.fulfill({
+          json: { ready: true, sandbox: { resetAt: Date.now() + 60000 } },
+          headers: { "Access-Control-Allow-Origin": "*" },
+        }),
+    );
+    await chooser.route("https://wm87-netkit-team.onrender.com/", (route) =>
+      route.fulfill({ body: "Demo" }),
+    );
+    await chooser.goto(url + "#team");
+    await chooser.waitForURL("https://wm87-netkit-team.onrender.com/#suite", {
+      timeout: 10000,
+    });
+    await chooser.close();
+  }
   await page.goto(url);
   await expect(page.getByText("192.168.1.255", { exact: true })).toBeVisible();
   await page.evaluate(() => globalThis.document.fonts.ready);
@@ -33,6 +60,11 @@ try {
   await click("Plan berechnen");
   await expect(page.locator(".suite tbody tr")).toHaveCount(6);
   if (env.CAPTURE) await page.screenshot({ path: "docs/subnetting.png" });
+  await click("Schnittstellen");
+  await expect(page.locator(".suite pre").first()).toContainText("ip link add");
+  const profile = page.waitForEvent("download");
+  await click("Profilvorlage herunterladen");
+  expect((await profile).suggestedFilename()).toBe("netkit-targets.json");
   await click("DHCP-Planer");
   await expect(page.getByText("17", { exact: true })).toBeVisible();
   await click("VLAN-Planer");

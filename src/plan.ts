@@ -25,9 +25,9 @@ export const schema = z.strictObject({
         id: required,
         from: z.string().max(1200),
         to: z.string().max(1200),
+        domain: z.string().optional(),
       }),
     )
-    .max(100)
     .optional(),
   nets: z.array(
     z.strictObject({
@@ -314,9 +314,16 @@ export function transition(
       )
         throw Error("Request approval");
     }
-    if (changed) changes.push({ at, by, id, from, to });
+    if (changed) {
+      if (a && b && scope(a) !== scope(b)) {
+        changes.push(
+          { at, by, id, from, to: "", domain: scope(a) },
+          { at, by, id, from: "", to, domain: scope(b) },
+        );
+      } else changes.push({ at, by, id, from, to, domain: scope((b ?? a)!) });
+    }
   }
-  return { ...next, changes: changes.slice(-100) };
+  return { ...next, changes };
 }
 function validateSingle(n: Segment) {
   return schema.shape.nets.element.parse(n);

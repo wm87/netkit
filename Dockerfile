@@ -19,7 +19,7 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY LICENSE ./
 COPY server ./server
-COPY src/net.ts src/plan.ts src/language.ts src/demo-accounts.ts src/example.ts ./src/
+COPY src/net.ts src/plan.ts src/language.ts src/demo-accounts.ts src/example.ts src/provision.ts ./src/
 USER node
 EXPOSE 4180
 CMD ["node","server/start.ts"]

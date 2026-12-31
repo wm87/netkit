@@ -6,8 +6,8 @@ export type Gap = { start: bigint; end: bigint };
 export type Fit = "First Fit" | "Best Fit";
 const pow = (bits: number) => 1n << BigInt(bits);
 const ceil = (n: bigint) => (n - 1n).toString(2).length * (n === 1n ? 0 : 1);
-export function integer(x: string, min = 1, max = 1024) {
-  if (!/^\d{1,4}$/.test(x) || +x < min || +x > max)
+export function integer(x: string, min = 1, max = Number.MAX_SAFE_INTEGER) {
+  if (!/^\d{1,16}$/.test(x) || +x < min || +x > max)
     throw Error(
       t("Ganze Zahl erwartet", "Integer required") +
         " (" +
@@ -32,7 +32,7 @@ export function dimension(
   let p: number,
     unit = "IP",
     need = 0n,
-    count = 1;
+    count = 1n;
   if (x.startsWith("/") || x.startsWith("n")) p = Number(value);
   else if (x.startsWith("b")) p = root.bits - Number(value);
   else {
@@ -40,7 +40,7 @@ export function dimension(
       throw Error(t("Bedarf muss positiv sein", "Positive demand required"));
     need = demand;
     if (x.startsWith("s")) {
-      count = integer(String(demand));
+      count = demand;
       p = root.p + ceil(demand);
       unit = t("Netze", "networks");
     } else if (x.startsWith("64x")) {
@@ -192,6 +192,7 @@ export const initial = {
   four: "120",
   six: "64",
   repeat: "3",
+  offset: "0",
   lines:
     "Office;120;/64;Campus;A;1;100\nDistribution;30;64x16;Campus;A;2;101;Router A\nTransit;/31;/127;Campus;B;1;102\nLoopback;/32;/128;Campus;B;1;103",
 };
@@ -245,16 +246,17 @@ function place(
   }
 }
 export function design(c: Config, nets: Segment[]) {
+  if (!/^\d{1,39}$/.test(c.offset) || !/^\d{1,39}$/.test(c.repeat))
+    throw Error(t("Startindex und Anzahl prüfen", "Check offset and count"));
+  const offset = BigInt(c.offset);
+  let total = 0n;
   const hierarchy: string[] = [];
   const growth = integer(c.growth, 0, 1000),
     mixed = c.mode === "mixed",
     rows = mixed ? c.lines.trim().split(/\r?\n/) : [""];
-  if (!rows.length || rows.length > 1024 || !c.site.trim())
+  if (!rows.length || !c.site.trim())
     throw Error(
-      t(
-        "Standort und 1–1024 Zeilen erforderlich",
-        "Provide a site and 1–1024 rows",
-      ),
+      t("Standort und Bedarf erforderlich", "Provide a site and demand"),
     );
   const result: Segment[] = [],
     sizes = new Map<string, ReturnType<typeof dimension>>();
@@ -299,11 +301,22 @@ export function design(c: Config, nets: Segment[]) {
           }[c.mode] ?? "") + (v6 ? c.six : c.four);
       if (!expr) return [];
       const d = dimension(root, expr, growth, c.nibble);
-      const count = mixed
-        ? 1
+      const requested = mixed
+        ? 1n
         : c.mode === "count"
           ? d.count
-          : integer(c.repeat);
+          : BigInt(c.repeat);
+      if (!mixed) {
+        if (requested < 1n || requested * pow(root.bits - d.p) > root.size)
+          throw Error(
+            t("Bedarf zu groß oder leer", "Demand exceeds capacity or empty"),
+          );
+        if (requested > total) total = requested;
+        if (offset >= requested) return [];
+      }
+      const count = mixed
+        ? 1
+        : Number(requested - offset > 4096n ? 4096n : requested - offset);
       if (mixed && expr.startsWith("s"))
         throw Error("s → " + t("Anzahl Netze", "Subnet count"));
       return Array.from({ length: count }, (_, i) => {
@@ -311,7 +324,7 @@ export function design(c: Config, nets: Segment[]) {
           tag = mixed
             ? vlan
             : c.vlan
-              ? String(integer(c.vlan, 1, 4094) + i)
+              ? String(BigInt(integer(c.vlan, 1, 4094)) + offset + BigInt(i))
               : "";
         sizes.set(id, d);
         const s: Segment = {
@@ -321,7 +334,10 @@ export function design(c: Config, nets: Segment[]) {
           floor: floor || c.floor,
           tenant: c.tenant.trim(),
           vrf: c.vrf.trim(),
-          name: mixed ? name : c.name + (count > 1 ? " " + (i + 1) : ""),
+          name: mixed
+            ? name
+            : c.name +
+              (requested > 1n ? " " + String(offset + BigInt(i + 1)) : ""),
           vlan: tag || "",
           delegate: v6 ? delegate || c.delegate : "",
           until: c.until || undefined,
@@ -335,6 +351,14 @@ export function design(c: Config, nets: Segment[]) {
         return { d, s };
       });
     });
+    if (!mixed && tasks.length && offset) {
+      const step = pow(root.bits - tasks[0].d.p),
+        start = root.start + offset * step;
+      for (let i = free.length - 1; i >= 0; i--) {
+        if (free[i].end < start) free.splice(i, 1);
+        else if (free[i].start < start) free[i].start = start;
+      }
+    }
     if (mixed && v6)
       place(
         group(tasks, 0, root.bits, c.nibble),
@@ -357,5 +381,5 @@ export function design(c: Config, nets: Segment[]) {
         "No valid assignment or date expired",
       ),
     );
-  return { result, sizes, hierarchy };
+  return { result, sizes, hierarchy, total };
 }
