@@ -424,3 +424,59 @@ test("CSV export across browser pages without the native file picker", async ({
   expect(lines).toHaveLength(5001);
   expect(lines.at(-1)).toBe("5000,10.19.135.0/24");
 });
+
+test("Portable ranges and encrypted drafts round trip in another browser profile", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const url = server.resolvedUrls.local[0];
+  await page.goto(url + "#suite/vlsm");
+  const main = page.locator("main");
+  await main.locator(".range-panel summary").click();
+  await main
+    .locator(".range-panel input[type=file]")
+    .setInputFiles({
+      name: "hosts.txt",
+      mimeType: "text/plain",
+      buffer: globalThis.Buffer.from("100,2,1"),
+    });
+  await expect(main.locator(".range-list")).toContainText("192.168.0.130/32");
+  const file = page.waitForEvent("download");
+  await main.getByText("Gesamtliste kompakt speichern").click();
+  const list = await file;
+  await list.saveAs("test-results/transfer.nkr");
+  await main.getByRole("button", { name: "Planung", exact: true }).click();
+  await main
+    .getByRole("button", { name: "Plan berechnen", exact: true })
+    .click();
+  await main.locator(".draft-panel summary").click();
+  const pass = "Private testing only 42";
+  await main.getByLabel("Entwurfs-Passphrase").fill(pass);
+  const backup = page.waitForEvent("download");
+  await main.getByText("Verschlüsselte Datei speichern").click();
+  await (await backup).saveAs("test-results/transfer.nkd");
+  const target = await browser.newPage({ locale: "de-DE" });
+  try {
+    await target.goto(url + "#suite");
+    await target.locator(".draft-panel summary").click();
+    const input = target.locator(".draft-panel input[type=file]");
+    await target.getByLabel("Entwurfs-Passphrase").fill("incorrect key");
+    await input.setInputFiles("test-results/transfer.nkd");
+    await expect(target.locator(".draft-panel")).toContainText(
+      "Datei oder Passphrase prüfen",
+    );
+    await target.getByLabel("Entwurfs-Passphrase").fill(pass);
+    await input.setInputFiles("test-results/transfer.nkd");
+    await expect(target.getByText(/Vorschau · 6/)).toBeVisible();
+    await target.locator(".range-panel summary").click();
+    await target
+      .locator(".range-panel input[type=file]")
+      .setInputFiles("test-results/transfer.nkr");
+    await expect(target.locator(".range-list")).toContainText(
+      "192.168.0.130/32",
+    );
+  } finally {
+    await target.close();
+  }
+});

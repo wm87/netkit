@@ -1,15 +1,27 @@
 import { network } from "./address.ts";
-import { design, inventory, gaps, type Config } from "./allocation.ts";
+import {
+  dimension,
+  design,
+  inventory,
+  gaps,
+  type Config,
+} from "./allocation.ts";
 import type { Segment } from "../../plan.ts";
 import { t } from "../../language.ts";
 
-export type Series = { total: bigint; at: (index: bigint) => string };
+type Block = { cidr: string; count: string };
+export type Series = {
+  blocks: Block[];
+  total: bigint;
+  at: (index: bigint) => string;
+};
 export function equalRange(base: string, p: number): Series {
   const root = network(base);
   if (!Number.isInteger(p) || p < root.p || p > root.bits)
     throw RangeError("prefix");
   const total = 1n << BigInt(p - root.p);
   return {
+    blocks: [{ cidr: root.show(root.start) + "/" + p, count: String(total) }],
     total,
     at(index) {
       if (index < 0n || index >= total) throw RangeError("index");
@@ -85,6 +97,10 @@ export function planRanges(config: Config, stored: Segment[]): Series {
       );
   }
   return {
+    blocks: runs.map((r) => ({
+      cidr: r.show(r.start) + "/" + r.p,
+      count: String(r.end - r.first),
+    })),
     total,
     at(index) {
       if (index < 0n || index >= total) throw RangeError("index");
@@ -120,4 +136,101 @@ export async function writeRange(
     progress(i - start);
   }
   signal.throwIfAborted();
+}
+
+export function manifest(series: Series) {
+  return JSON.stringify({ format: "NetKit-Ranges/1", blocks: series.blocks });
+}
+export function readRanges(text: string): Series {
+  const data = JSON.parse(text);
+  if (
+    data?.format !== "NetKit-Ranges/1" ||
+    !Array.isArray(data.blocks) ||
+    !data.blocks.length
+  )
+    throw Error("NetKit-Ranges/1");
+  const blocks: Block[] = data.blocks;
+  let total = 0n;
+  const spans = blocks.map(({ cidr, count }) => {
+    const net = network(cidr);
+    if (
+      net.cidr !== cidr ||
+      typeof count !== "string" ||
+      !/^\d{1,39}$/.test(count)
+    )
+      throw Error("CIDR / count");
+    const length = BigInt(count),
+      first = total;
+    if (length <= 0n || net.start + length * net.size > 1n << BigInt(net.bits))
+      throw RangeError("count");
+    total += length;
+    return { first, end: total, net };
+  });
+  return {
+    total,
+    blocks,
+    at(i) {
+      if (i < 0n || i >= total) throw RangeError("index");
+      let lo = 0,
+        hi = spans.length - 1;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (i >= spans[mid].end) lo = mid + 1;
+        else hi = mid;
+      }
+      const { net, first } = spans[lo];
+      return net.show(net.start + (i - first) * net.size) + "/" + net.p;
+    },
+  };
+}
+
+// Largest-first aligned VLSM in an empty parent. Only the prefix histogram is retained.
+export async function variableRange(
+  base: string,
+  chunks: AsyncIterable<string>,
+  signal?: AbortSignal,
+): Promise<Series> {
+  const root = network(base);
+  const bins = Array<bigint>(root.bits + 1).fill(0n);
+  let pending = "",
+    last = "",
+    p = 0;
+  function add(token: string) {
+    if (!token) return;
+    if (token !== last) {
+      if (!/^\/?\d{1,39}$/.test(token))
+        throw Error(t("Ungültiger Bedarf", "Invalid demand"));
+      p = dimension(
+        root,
+        token.startsWith("/") ? token : "h" + token,
+        0,
+        false,
+      ).p;
+      last = token;
+    }
+    bins[p]++;
+  }
+  for await (const chunk of chunks) {
+    signal?.throwIfAborted();
+    const tokens = (pending + chunk).split(/[\s,;]+/);
+    pending = tokens.pop() ?? "";
+    if (pending.length > 40) throw Error("Invalid demand");
+    for (const token of tokens) add(token);
+  }
+  add(pending);
+  let start = root.start;
+  const blocks: Block[] = [];
+  for (const [prefix, count] of bins.entries()) {
+    if (!count) continue;
+    const size = 1n << BigInt(root.bits - prefix);
+    if (start + count * size > root.end + 1n)
+      throw Error(t("Bedarf zu groß", "Demand exceeds capacity"));
+    blocks.push({
+      cidr: root.show(start) + "/" + prefix,
+      count: String(count),
+    });
+    start += size * count;
+  }
+  if (!blocks.length) throw Error(t("Bedarf fehlt", "Missing demand"));
+  return readRanges(JSON.stringify({ format: "NetKit-Ranges/1", blocks }));
 }

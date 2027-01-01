@@ -1007,6 +1007,11 @@ function App() {
                       create={() => equalRange(values[0], page.p)}
                     />
                   )}
+                  {id === 2 &&
+                    !error &&
+                    !draft.some((v, i) => v !== values[i]) && (
+                      <RangeView key={values[0]} vlsmBase={values[0]} />
+                    )}
                   <Table rows={rows} />
                 </section>
               ) : (

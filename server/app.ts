@@ -22,6 +22,7 @@ import {
 import { directory, loginUrl, callback, role, type Identity } from "./auth.ts";
 import {
   validate,
+  schema,
   transition,
   scope,
   type Plan,
@@ -334,6 +335,32 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     res.clearCookie(sid, options);
     return { ok: true };
   });
+  app.get("/api/networks", async (req) => {
+    const actor = await authorized(req, "read");
+    const { revision, start, limit } = z
+      .strictObject({
+        revision: z.uuid().optional(),
+        start: z.coerce
+          .number()
+          .int()
+          .min(0)
+          .max(Number.MAX_SAFE_INTEGER)
+          .default(0),
+        limit: z.coerce.number().int().min(1).max(500).default(100),
+      })
+      .parse(req.query);
+    if (start && !revision) fail(400);
+    const row = (await db.query("SELECT revision,plan FROM nk.inventory"))
+      .rows[0];
+    if (revision && revision !== row.revision) fail(409);
+    const nets = project(actor, row.plan).nets;
+    return {
+      revision: row.revision,
+      total: nets.length,
+      next: start + limit < nets.length ? start + limit : null,
+      nets: nets.slice(start, start + limit),
+    };
+  });
   app.get("/api/plan", async (req) => {
     const user = await authorized(req, "read");
     const { known } = z.object({ known: z.uuid().optional() }).parse(req.query);
@@ -379,21 +406,43 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     async (req) => {
       await authorized(req, "write");
       const body = z
-        .object({ revision: z.uuid(), plan: z.unknown() })
+        .union([
+          z.strictObject({ revision: z.uuid(), plan: z.unknown() }),
+          z.strictObject({
+            revision: z.uuid(),
+            delta: z.strictObject({
+              upsert: schema.shape.nets,
+              remove: z.array(z.string().min(1).max(120)),
+            }),
+          }),
+        ])
         .parse(req.body);
-      const proposed = (() => {
-        try {
-          return validate(body.plan);
-        } catch {
-          return fail(422);
-        }
-      })();
       return transaction(db, async (c) => {
         const actor = await authorized(req, "write", c);
         const before = (
           await c.query("SELECT revision,plan FROM nk.inventory FOR UPDATE")
         ).rows[0];
         if (before.revision !== body.revision) fail(409);
+        const proposed = (() => {
+          try {
+            if ("plan" in body) return validate(body.plan);
+            const current = project(actor, before.plan);
+            const visibleNets = new Map(current.nets.map((n) => [n.id, n]));
+            const touched = new Set<string>();
+            for (const id of body.delta.remove) {
+              if (!visibleNets.delete(id)) return fail(422);
+              touched.add(id);
+            }
+            for (const net of body.delta.upsert) {
+              if (touched.has(net.id)) return fail(422);
+              touched.add(net.id);
+              visibleNets.set(net.id, net);
+            }
+            return validate({ version: 1, nets: [...visibleNets.values()] });
+          } catch {
+            return fail(422);
+          }
+        })();
         if (proposed.nets.some((n) => !visible(actor, n))) fail(403);
         const hidden = (before.plan as Plan).nets.filter(
           (n) => !visible(actor, n),
@@ -439,6 +488,16 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
           changed,
         });
         await c.query(notify, ["plan"]);
+        if ("delta" in body)
+          return {
+            revision: rows[0].revision,
+            changes: updated.changes
+              .filter(
+                (h) =>
+                  actor.rights.includes("manage") || h.domain === scope(actor),
+              )
+              .slice(-1),
+          };
         return {
           revision: rows[0].revision,
           plan: {

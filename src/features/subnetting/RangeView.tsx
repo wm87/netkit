@@ -1,10 +1,35 @@
 import { useEffect, useRef, useState } from "react";
+import { saveFile } from "../../report";
+import {
+  manifest,
+  readRanges,
+  variableRange,
+} from "../../core/subnetting/ranges";
 import { type Series, writeRange } from "../../core/subnetting/ranges";
 import { fmt, t } from "../../language";
 type Picker = (options: {
   suggestedName: string;
 }) => Promise<FileSystemFileHandle>;
-export function RangeView({ create }: { create: () => Series }) {
+async function* readText(file: File) {
+  const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+    reader.releaseLock();
+  }
+}
+export function RangeView({
+  create,
+  vlsmBase,
+}: {
+  create?: () => Series;
+  vlsmBase?: string;
+}) {
   const [series, set] = useState<Series>(),
     [notice, status] = useState(""),
     [first, from] = useState("1"),
@@ -17,6 +42,31 @@ export function RangeView({ create }: { create: () => Series }) {
   const valid = series && start > 0n && start <= series.total;
   const picker = (window as Window & { showSaveFilePicker?: Picker })
     .showSaveFilePicker;
+  function display(data: Series) {
+    set(data);
+    status("");
+    from("1");
+    to(String(data.total > 100000n ? 100000n : data.total));
+  }
+  async function load(file: File) {
+    const abort = new AbortController();
+    controller.current = abort;
+    lock(true);
+    status(t("Datei wird gelesen …", "Reading file …"));
+    try {
+      if (file.name.toLowerCase().endsWith(".nkr"))
+        display(readRanges(await file.text()));
+      else if (vlsmBase)
+        display(await variableRange(vlsmBase, readText(file), abort.signal));
+      else throw Error("NetKit .nkr");
+    } catch (e) {
+      set(undefined);
+      status((e as Error).message);
+    } finally {
+      controller.current = null;
+      lock(false);
+    }
+  }
   async function save() {
     if (!valid || end < start || end > series.total) return;
     const abort = new AbortController();
@@ -98,23 +148,68 @@ export function RangeView({ create }: { create: () => Series }) {
           "The list contains only number and CIDR, IPv4 followed by IPv6. It reserves no IPAM networks.",
         )}
       </p>
-      <button
-        disabled={busy}
-        onClick={() => {
-          try {
-            const data = create();
-            set(data);
-            status("");
-            from("1");
-            to(String(data.total > 100000n ? 100000n : data.total));
-          } catch (e) {
-            set(undefined);
-            status((e as Error).message);
-          }
-        }}
-      >
-        {t("Gesamtbereich anzeigen", "Show entire range")}
-      </button>
+      {!vlsmBase && (
+        <button
+          disabled={busy}
+          onClick={() => {
+            try {
+              if (create) display(create());
+            } catch (e) {
+              set(undefined);
+              status((e as Error).message);
+            }
+          }}
+        >
+          {t("Gesamtbereich anzeigen", "Show entire range")}
+        </button>
+      )}
+      <div className="line">
+        <label>
+          {vlsmBase
+            ? t(
+                "Bedarfsdatei (.txt) oder Bereich (.nkr)",
+                "Demand file (.txt) or range (.nkr)",
+              )
+            : t("Bereich öffnen (.nkr)", "Open range (.nkr)")}
+          <input
+            type="file"
+            disabled={busy}
+            accept={vlsmBase ? ".txt,.csv,.nkr" : ".nkr"}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void load(file);
+            }}
+          />
+        </label>
+        {series && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              saveFile(
+                new Blob([manifest(series)], { type: "application/json" }),
+                "NetKit.nkr",
+              )
+            }
+          >
+            {t("Gesamtliste kompakt speichern", "Save compact list")}
+          </button>
+        )}
+        {busy && !series && (
+          <button onClick={() => controller.current?.abort()}>
+            {t("Abbrechen", "Cancel")}
+          </button>
+        )}
+      </div>
+      {vlsmBase && (
+        <p>
+          {t(
+            "Hostzahlen oder /Präfixe, getrennt durch Leerzeichen, Kommas oder Zeilenumbrüche. Basisnetz",
+            "Host counts or /prefixes separated by spaces, commas or newlines. Parent",
+          )}{" "}
+          {vlsmBase}
+        </p>
+      )}
       {series && (
         <>
           <p>

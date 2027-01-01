@@ -87,3 +87,47 @@ test("A cancelled range export stops at the next chunk", async () => {
   );
   assert.equal(count, 2);
 });
+
+import {
+  variableRange,
+  manifest,
+  readRanges,
+} from "../src/core/subnetting/ranges.ts";
+import { vlsm } from "../src/net.ts";
+test("Stream variable demand across chunk boundaries, compact all IPv6 and round-trip", async () => {
+  for (const [base, requests] of [
+    ["192.168.0.0/16", "100 50 2 1 /27 /30 4"],
+    ["2001:db8::/32", "/48,2,1;/64,1025"],
+  ]) {
+    async function* chunks() {
+      for (const part of requests) yield part;
+    }
+    const a = await variableRange(base, chunks());
+    const b = readRanges(manifest(a));
+    const rows = vlsm(base, requests);
+    assert.equal(b.total, BigInt(rows.length));
+    rows.forEach(([, cidr], i) => assert.equal(b.at(BigInt(i)), cidr));
+  }
+  const entire = manifest(equalRange("::/0", 128));
+  assert.ok(entire.length < 160);
+  assert.equal(
+    readRanges(entire).at((1n << 128n) - 1n),
+    "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128",
+  );
+  assert.throws(() => readRanges(entire.replace("456", "457")));
+  async function* tooMany() {
+    yield "2,2,1";
+  }
+  await assert.rejects(variableRange("::/126", tooMany()));
+});
+test("One million VLSM allocations in a bounded prefix histogram", async () => {
+  async function* data() {
+    const batch = "/64 /80 2 1\n".repeat(1000);
+    for (let n = 0; n < 250; n++) yield batch;
+  }
+  const result = await variableRange("2001:db8::/32", data());
+  assert.equal(result.total, 1000000n);
+  assert.equal(result.blocks.length, 4);
+  assert.equal(result.at(0n), "2001:db8::/64");
+  assert.ok(result.at(999999n).endsWith("/128"));
+});

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { get, update } from "idb-keyval";
 import { t } from "../../language";
+import { saveFile } from "../../report";
+import { initial, type Config } from "../../subnets";
+import { schema } from "../../plan";
+import { network } from "../../net";
 import type { DraftCache } from "./Workspace";
 
 type RecordData = {
@@ -49,6 +53,74 @@ function decode(buffer: ArrayBuffer): DraftCache {
       : v,
   );
 }
+const magic = encoder.encode("NetKit.Draft.1\n");
+function portableDraft(raw: ArrayBuffer): DraftCache {
+  const data = decode(raw);
+  const check = (input: Config) => {
+    if (
+      !input ||
+      Object.entries(initial).some(
+        ([k, v]) => typeof input[k as keyof Config] !== typeof v,
+      ) ||
+      !/^\d{0,39}$/.test(input.offset)
+    )
+      throw Error("NetKit config");
+    return Object.fromEntries(
+      Object.keys(initial).map((k) => [k, input[k as keyof Config]]),
+    ) as Config;
+  };
+  const config = check(data.config);
+  const copy: DraftCache = {
+    config,
+    original: data.original ? check(data.original) : undefined,
+    dirty: data.dirty === true,
+    transferred: data.transferred === true,
+  };
+  if (data.preview) {
+    const result = schema.shape.nets.parse(data.preview.result);
+    const sizes = new Map();
+    for (const n of result) {
+      network(n.cidr);
+      const id = crypto.randomUUID();
+      const d = data.preview.sizes.get(n.id);
+      if (
+        d &&
+        typeof d.capacity === "bigint" &&
+        typeof d.need === "bigint" &&
+        typeof d.unit === "string"
+      )
+        sizes.set(id, d);
+      n.id = id;
+      n.state = "pending";
+    }
+    copy.preview = {
+      result,
+      sizes,
+      hierarchy: data.preview.hierarchy.filter(
+        (line) => typeof line === "string",
+      ),
+      total: typeof data.preview.total === "bigint" ? data.preview.total : 0n,
+    };
+    const more = data.continuation;
+    if (
+      more &&
+      typeof more.next === "bigint" &&
+      typeof more.total === "bigint" &&
+      Number.isInteger(more.prefix)
+    ) {
+      const a = network(more.base);
+      if (
+        more.prefix >= a.p &&
+        more.prefix <= a.bits &&
+        more.total === 1n << BigInt(more.prefix - a.p) &&
+        more.next >= 1n &&
+        more.next <= more.total
+      )
+        copy.continuation = more;
+    }
+  }
+  return copy;
+}
 export function DraftVault({
   scope,
   value,
@@ -75,6 +147,56 @@ export function DraftVault({
         "Changed in another tab. Unlock again.",
       ),
     );
+  async function transfer(file?: File) {
+    lock(true);
+    try {
+      if (file) {
+        if (file.size > 128 * 1024 * 1024) throw Error("128 MiB");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const start = magic.length;
+        if (!magic.every((b, i) => bytes[i] === b) || bytes.length < start + 44)
+          throw Error("NetKit Draft");
+        const k = await derive(secret, bytes.slice(start, start + 16));
+        const raw = await crypto.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: bytes.slice(start + 16, start + 28),
+            additionalData: magic,
+          },
+          k,
+          bytes.slice(start + 28),
+        );
+        if (!restore(portableDraft(raw))) return;
+        tell(
+          t(
+            "Datei als Entwurf geöffnet. Zur lokalen Sicherung separat aktivieren.",
+            "File opened as draft. Enable local backup separately.",
+          ),
+        );
+      } else {
+        const salt = session?.salt ?? randomBytes(16),
+          iv = randomBytes(12);
+        const k = session?.key ?? (await derive(secret, salt));
+        const payload = await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv, additionalData: magic },
+          k,
+          encode(value),
+        );
+        saveFile(new Blob([magic, salt, iv, payload]), "NetKit.nkd");
+        tell(t("Verschlüsselte Datei erstellt", "Encrypted file created"));
+      }
+      enter("");
+    } catch {
+      tell(
+        t(
+          "Datei oder Passphrase prüfen. Import bis 128 MiB.",
+          "Check file or passphrase. Import up to 128 MiB.",
+        ),
+      );
+    } finally {
+      lock(false);
+    }
+  }
   async function access() {
     lock(true);
     try {
@@ -220,6 +342,32 @@ export function DraftVault({
               {t("Lokale Sicherung löschen", "Delete local backup")}
             </button>
           </>
+        )}
+      </div>
+      <div className="line">
+        <button
+          disabled={busy || (!session && secret.length < 12)}
+          onClick={() => transfer()}
+        >
+          {t("Verschlüsselte Datei speichern", "Save encrypted file")}
+        </button>
+        {!session && (
+          <label>
+            {t(
+              "Verschlüsselte Datei öffnen (.nkd)",
+              "Open encrypted file (.nkd)",
+            )}
+            <input
+              type="file"
+              accept=".nkd"
+              disabled={busy || !secret}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void transfer(file);
+              }}
+            />
+          </label>
         )}
       </div>
       <span role="status">{message}</span>

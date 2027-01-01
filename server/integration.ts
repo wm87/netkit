@@ -211,6 +211,61 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     ).json();
     assert.equal(older.length, 100);
     assert.ok(BigInt(older[0].seq) < BigInt(newest.at(-1).seq));
+    const firstPage = await (
+      await request(editor, "GET", "networks?limit=10")
+    ).json();
+    assert.equal(firstPage.total, 1101);
+    assert.equal(firstPage.next, 10);
+    assert.ok(
+      firstPage.nets.every((n: { tenant: string }) => n.tenant === name),
+    );
+    const pageUrl = "networks?start=10&limit=10&revision=" + firstPage.revision;
+    const began = performance.now();
+    const pages = await Promise.all(
+      Array.from({ length: 24 }, (_, i) =>
+        request(i % 2 ? a : editor, "GET", pageUrl),
+      ),
+    );
+    for (const result of pages) {
+      assert.equal(result.status(), 200);
+      assert.equal((await result.json()).nets.length, 10);
+    }
+    console.log(
+      "24 parallel page reads (ms)",
+      Math.round(performance.now() - began),
+    );
+    const delta = {
+      revision: firstPage.revision,
+      delta: { upsert: [], remove: [name + "-0"] },
+    };
+    assert.equal((await request(editor, "PUT", "plan", delta)).status(), 403);
+    const competing = await Promise.all(
+      Array.from({ length: 6 }, () => request(a, "PUT", "plan", delta)),
+    );
+    assert.deepEqual(
+      competing.map((r) => r.status()).sort(),
+      [200, 409, 409, 409, 409, 409],
+    );
+    assert.equal((await request(editor, "GET", pageUrl)).status(), 409);
+    const current = await (await request(editor, "GET", "networks")).json();
+    assert.equal(current.total, 1100);
+    const item = {
+      ...subnet,
+      id: name + "-added",
+      vlan: "",
+      state: "pending",
+      cidr: "2001:db8:42::/64",
+    };
+    const patch = (upsert: unknown[]) =>
+      request(editor, "PUT", "plan", {
+        revision: current.revision,
+        delta: { remove: [], upsert },
+      });
+    assert.equal((await patch([item, item])).status(), 422);
+    assert.equal((await patch([{ ...item, tenant: "outside" }])).status(), 403);
+    const createdDelta = await patch([item]);
+    assert.equal(createdDelta.status(), 200);
+    assert.equal((await createdDelta.json()).changes.at(-1).id, item.id);
     const reset = await (await request(a, "GET", "plan")).json();
     reset.plan.nets = reset.plan.nets.filter(
       (n: { tenant: string }) => n.tenant !== name,
