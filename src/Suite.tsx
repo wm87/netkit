@@ -1,6 +1,9 @@
+import { DraftVault } from "./features/subnetting/DraftVault";
+import { RangeView } from "./features/subnetting/RangeView";
+import { planRanges } from "./core/subnetting/ranges";
 import { flsm, pageSize } from "./core/subnetting/calculation";
 import type { Navigation, Continuation } from "./features/subnetting/Workspace";
-import { useState, useEffect, useImperativeHandle } from "react";
+import { useMemo, useState, useEffect, useImperativeHandle } from "react";
 import {
   initial,
   design,
@@ -16,7 +19,7 @@ import { readExchange } from "./exchange";
 import { Space } from "./Space";
 import { Documents } from "./Documents";
 import "./suite.css";
-import { useAccount, team } from "./Team";
+import { useAccount, team, sandbox } from "./Team";
 import { Journal } from "./Journal";
 import { Provision } from "./ProvisionPanel";
 
@@ -58,29 +61,31 @@ export function Suite({
     [comparison, compare] = useState<string[]>([]),
     [source, select] = useState<"draft" | "stored">("draft");
   const { go, view } = navigation;
+  const [previewStart, seek] = useState("1");
   const stored = plan.nets,
     ids = new Set(stored.map((s) => s.id)),
     draft = preview?.result.filter((s) => !ids.has(s.id)) ?? [],
     all = [...stored, ...draft];
-  useEffect(() => {
-    navigation.cache.current = {
+  const start =
+    /^\d+$/.test(previewStart) &&
+    Number(previewStart) > 0 &&
+    Number(previewStart) <= draft.length
+      ? Number(previewStart) - 1
+      : 0;
+  const activeDraft = useMemo(
+    () => ({
       original,
       config: c,
       preview: draft.length ? preview : undefined,
       dirty,
       transferred,
       continuation,
-    };
-  }, [
-    navigation.cache,
-    original,
-    c,
-    preview,
-    draft.length,
-    dirty,
-    transferred,
-    continuation,
-  ]);
+    }),
+    [original, c, preview, draft.length, dirty, transferred, continuation],
+  );
+  useEffect(() => {
+    navigation.cache.current = activeDraft;
+  }, [navigation.cache, activeDraft]);
   function replaceDraft() {
     return (
       !draft.length ||
@@ -119,6 +124,7 @@ export function Suite({
       if (!replaceDraft()) return;
       const a = network(base);
       const result = blocksToSegments(blocks);
+      seek("1");
       mark(false);
       resume(more);
       setStartNumber("1");
@@ -258,6 +264,7 @@ export function Suite({
     warn("");
     try {
       const value = design(c, stored);
+      seek("1");
       mark(false);
       resume(undefined);
       setTransferred(false);
@@ -324,6 +331,7 @@ export function Suite({
       const parsed = JSON.parse(await file.text());
       const data = readExchange(parsed, c.site);
       if (!data.nets.length || !replaceDraft()) return;
+      seek("1");
       mark(false);
       resume(undefined);
       setTransferred(false);
@@ -397,10 +405,41 @@ export function Suite({
           </button>
         </div>
       )}
+      <div hidden={view !== "plan"}>
+        <DraftVault
+          scope={JSON.stringify([
+            sandbox ? user?.role : (user?.id ?? "local"),
+            user?.tenant,
+            user?.vrf,
+          ])}
+          value={activeDraft}
+          restore={(record) => {
+            if (!replaceDraft()) return false;
+            set(record.config);
+            setStartNumber(String(BigInt(record.config.offset || 0) + 1n));
+            restore(record.original);
+            mark(record.dirty);
+            resume(record.continuation);
+            setTransferred(record.transferred);
+            show(record.preview);
+            select("draft");
+            seek("1");
+            warn("");
+            compare([]);
+            return true;
+          }}
+        />
+      </div>
       {message && <p role="alert">{message}</p>}
       {view === "plan" && (
         <>
           <section>
+            {!mixed && (
+              <RangeView
+                key={JSON.stringify([c, revision])}
+                create={() => planRanges(c, stored)}
+              />
+            )}
             {dirty && draft.length > 0 && (
               <p role="status">
                 {t(
@@ -547,6 +586,7 @@ export function Suite({
                   onClick={() => {
                     set(original);
                     setStartNumber(String(BigInt(original.offset || 0) + 1n));
+                    seek("1");
                     mark(false);
                     warn("");
                   }}
@@ -648,15 +688,40 @@ export function Suite({
                   )}
                 </p>
                 {draft.length > 100 && (
-                  <p>
-                    {t(
-                      "Die Vorschau zeigt die ersten 100 Netze. Alle Netze stehen unter Dokumentation bereit.",
-                      "Preview shows the first 100 networks. All networks are available under Documentation.",
-                    )}
-                  </p>
+                  <div className="line">
+                    <button
+                      disabled={!start}
+                      onClick={() => seek(String(Math.max(1, start - 99)))}
+                    >
+                      −100
+                    </button>
+                    <label>
+                      {t("Vorschau ab Netz", "Preview from network")}
+                      <input
+                        type="number"
+                        min={1}
+                        max={draft.length}
+                        value={previewStart}
+                        onChange={(e) => seek(e.target.value)}
+                      />
+                    </label>
+                    <span>
+                      {start + 1}–{Math.min(start + 100, draft.length)} /{" "}
+                      {draft.length}
+                    </span>
+                    <button
+                      disabled={start + 100 >= draft.length}
+                      onClick={() => seek(String(start + 101))}
+                    >
+                      +100
+                    </button>
+                    <button onClick={() => seek(String(draft.length))}>
+                      {t("Letztes Netz", "Last network")}
+                    </button>
+                  </div>
                 )}
                 <div className="chips">
-                  {draft.slice(0, 100).map((s) => {
+                  {draft.slice(start, start + 100).map((s) => {
                     const d = preview?.sizes.get(s.id);
                     return (
                       <div className="need" key={s.id}>

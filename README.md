@@ -48,9 +48,44 @@ Die Seitenleiste hat 14 Einträge. Subnetzplaner, VLSM-Rechner und Subnetzbaum s
 
 **[IPv6-VLSM ausprobieren](https://wm87.github.io/netkit-demo/#suite/vlsm)** – Wähle `2001:db8::/48` und gib `/64, 2, 1` ein. **Berechnen → Subnetzbaum öffnen** zeigt die zugeteilten Blöcke `2001:db8::/64`, `2001:db8:0:1::/127` und `2001:db8:0:1::2/128` an ihren tatsächlichen Positionen. Mit **Frei · aufnehmen** beziehst du gezielt eine Lücke ein. Die übrigen Lücken bleiben beim Export und der Übernahme in die Planung frei. **Rückgängig** und **Wiederholen** funktionieren auch nach dem Vereinen von Teilnetzen.
 
-**Große Berechnungen** – Bei `10.0.0.0/15` mit Zielpräfix `24` entstehen 512 Netze. Übernimm die erste Seite in die Planung und wähle **FLSM anhängen ab Nr. 257**. Unter **Dokumentation → JSON** stehen anschließend alle 512 Netze in einer Datei. Bei der erweiterten Planung fügt **Bereich anhängen** bis zu 4.096 weitere Blöcke je Familie zum Entwurf hinzu. Die Vergabe berücksichtigt die vorherigen Blöcke. Der Browser hält die übernommenen Netze im Arbeitsspeicher. Die Kurzvorschau zeigt bis zu 100 Einträge, die Tabelle unter Dokumentation umfasst den gesamten Entwurf.
+**Große Berechnungen** – Bei `10.0.0.0/15` mit Zielpräfix `24` entstehen 512 Netze. Übernimm die erste Seite in die Planung und wähle **FLSM anhängen ab Nr. 257**. Unter **Dokumentation → JSON** stehen anschließend alle 512 Netze in einer Datei. Bei der erweiterten Planung fügt **Bereich anhängen** bis zu 4.096 weitere Blöcke je Familie zum Entwurf hinzu. Die Vergabe berücksichtigt die vorherigen Blöcke. In der Vorschau kannst du direkt zu jedem Netz springen oder in 100er-Schritten blättern. Die Tabelle unter Dokumentation erstellt die Detailzeilen für die jeweilige Seite. Für reine Adresslisten ohne Übernahme in den Entwurf eignet sich der Gesamtbereich.
 
-**Entwürfe schützen** – Der Entwurf bleibt beim Wechsel zu einem anderen Werkzeug im selben Tab erhalten. Eine Änderung der Eingaben sperrt die Freigabe, bis du erfolgreich neu berechnest oder **Eingaben zurücksetzen** wählst. Ein gescheiterter Rechenversuch ersetzt die Vorschau nicht. Sichere ungespeicherte Netze vor Neuladen, Abmeldung oder Demo-Reset über **Dokumentation → JSON**. Die Datei lässt sich in der Planung wieder importieren. Sie enthält die Netzdaten, keinen Verlauf der Bearbeitungsschritte. Ein Entwurf ist erst nach der Übernahme ins IPAM für andere Benutzer sichtbar.
+### Große Adressräume direkt durchsuchen
+
+Öffne [FLSM](https://wm87.github.io/netkit-demo/#suite/flsm) mit `::/0` und Zielpräfix `128`. Wähle **Berechnen → Gesamtbereich · Direktzugriff und CSV → Gesamtbereich anzeigen → Letzte Zeile**. Zeile `340282366920938463463374607431768211456` enthält `ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128`. Ein Sprung zu dieser Zeile erfordert keine Berechnung der vorherigen Zeilen.
+
+| Aufgabe | Arbeitsweise |
+|---|---|
+| Gleiche Teilnetze | [FLSM](https://wm87.github.io/netkit-demo/#suite/flsm) zeigt den vollständigen Adressbereich ab Zeile 1, unabhängig von der aktuell bearbeiteten Seite. |
+| Planung mit Bestand | Unter [Planung](https://wm87.github.io/netkit-demo/#suite) verwendet der Gesamtbereich die aktuellen Eingaben ab der Startnummer. First Fit und Best Fit berücksichtigen freie Intervalle im gewählten Mandanten und VRF. Für große Adresslisten die erste VLAN-ID leeren. Bei Dual Stack folgen die IPv6-Zeilen auf IPv4. |
+| Freie Navigation | **Ab Zeile** springt zu jeder Position. Die Ansicht erzeugt jeweils 25 sichtbare Zeilen. Die 256 Einträge der Schnellberechnung und 4.096 Blöcke je Familie des bearbeitbaren Entwurfs sind Arbeitsschritte. Sie begrenzen den Direktzugriff und den Bereichsexport nicht. |
+| CSV-Export | **Ab Zeile** und **CSV bis Zeile** sind inklusive. Das Ende ist anfangs auf höchstens 100.000 gesetzt und kann geändert werden. Die Datei enthält Zeilennummer und CIDR. Zum Sichern von Metadaten dient der JSON-Export unter Dokumentation. |
+| Ressourcen | Browser mit Dateidialog schreiben direkt in die Datei. Alternativ nutzt NetKit bei Unterstützung den privaten Dateispeicher des Browsers mit dessen Speicherquote. Ohne beide Schnittstellen bleibt der Download im Speicher auf 100.000 Zeilen je Datei beschränkt. Die CLI schreibt unabhängig vom Browser. |
+
+**Bearbeitbare Entwürfe** – Die Bereichsansicht reserviert keine Netze. Für ungleich große VLSM-Zuweisungen, IPAM, Konfliktprüfung, Freigaben, vollständige Berichte und verschlüsselte Sicherungen verarbeitet NetKit weiterhin konkrete Objekte. Dafür müssen die jeweiligen Daten in den verfügbaren Speicher passen. Die Größenlimits für Team-Anfragen und JSON-Importe gelten weiterhin. Die vollständige Aufzählung aller IPv6-Adressen ist praktisch nicht durchführbar. Wähle für den Export einen sinnvollen Ausschnitt.
+
+### Entwürfe nach einem Neustart wiederherstellen
+
+1. Unter **Planung → Entwurf auf diesem Gerät sichern** eine separate Passphrase mit mindestens zwölf Zeichen eingeben. Auf gemeinsam genutzten Geräten nur mit Bedacht aktivieren.
+2. **Entsperren oder aktivieren** wählen. Änderungen an Planungseingaben und Entwurf werden bei aktivierter Sicherung automatisch gespeichert. Warte vor dem Verlassen auf **Verschlüsselt gespeichert**.
+3. Nach Neuladen, erneutem Anmelden oder einem Demo-Reset dieselbe Adresse und dasselbe Browserprofil verwenden. Im Team dasselbe Konto beziehungsweise in der öffentlichen Demo dieselbe Rolle öffnen. Sicherung mit der Passphrase entsperren. Beim Wechsel aus der Suite zu einem anderen Werkzeug wird die Sicherung pausiert.
+4. Über **Lokale Sicherung löschen** lässt sich die entsperrte Kopie entfernen. Ohne Passphrase ist keine Wiederherstellung möglich. Löschen der Browserdaten entfernt auch die lokale Sicherung.
+
+NetKit hält pro Browserprofil, Ursprung und Kontokontext eine verschlüsselte Kopie in IndexedDB. [DraftVault](src/features/subnetting/DraftVault.tsx) nutzt Web Crypto mit PBKDF2-SHA-256 und AES-GCM. Die Passphrase wird nicht an den Teamserver gesendet. Ein Versionsvergleich verhindert, dass ein älterer Tab eine neuere Sicherung still überschreibt. Diese Sicherung enthält den Planungsentwurf und seine Eingaben. Sie umfasst weder den Verlauf des Subnetzbaums noch einen vollständigen IPAM-Datenbankstand. Für die Übertragung zwischen Geräten oder Servern gibt es weiterhin **Dokumentation → JSON**. Die exportierte JSON-Datei ist unverschlüsselt.
+
+### Bereichsexport über Node.js
+
+Nach `npm ci` stehen die folgenden Befehle unter Windows, Linux und macOS zur Verfügung. Verwende einen neuen Dateinamen. Die CLI überschreibt keine bestehende Datei.
+
+```sh
+npm run range -- 2001:db8::/32 64 1 1000000 netkit-ipv6.csv
+npm run range -- 10.0.0.0/8 24 257 512 netkit-ipv4.csv
+npm run bench:range
+```
+
+Mit `npm run range -- --plan config.json 1 5000 plan.csv` lässt sich eine Planung ausgeben. Die Eingabedatei enthält `config` mit den Feldern der [Planung](src/core/subnetting/allocation.ts) und optional `plan` mit einem NetKit-Bestand. Ein minimales Beispiel ist `{"config":{"family":"IPv4","v4":"10.0.0.0/8","mode":"prefix","four":"24","repeat":"5000","vlan":""}}`. Die CLI schreibt fortlaufend in die Zieldatei. Ein Abbruch kann eine unvollständige Datei hinterlassen.
+
+**Reproduzierbarer Lasttest** – [Der Benchmark](scripts/bench-range.js) erzeugt eine Million IPv6-Netze mit einem V8-Old-Space-Limit von 64 MiB. Er überprüft die Zeilenanzahl und den letzten Eintrag ohne Festplattenzugriff. Unter Windows mit Node.js 26.15.1 ergab ein Lauf 28.818.987 Byte in 978 Schreibvorgängen, 9,88 Sekunden und maximal 43,57 MiB an den Messpunkten des JavaScript-Heaps. Die Werte hängen vom System ab. Sie messen weder den gesamten Prozessspeicher noch die Kapazität des Teamservers. Der Linux-Workflow wiederholt den Test vor der Veröffentlichung.
 
 ### Erweiterte Planung
 
@@ -107,7 +142,7 @@ Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfu
 
 **[Team-Demo mit automatischer Serverwahl öffnen ↗](https://wm87.github.io/netkit-demo/#team)** · [Hostless](https://wm87-netkit-team.hostless.app/#suite) · [Render](https://wm87-netkit-team.onrender.com/#suite) · [Serverstatus und Version](https://wm87-netkit-team.hostless.app/health)
 
-Der Einstieg prüft zunächst Hostless und bei einem Fehler anschließend Render. Beide Server haben getrennte Testbestände. Die Serverwahl überträgt keine Sitzungen oder Daten. Der Ersatzserver kann beim ersten Aufruf anlaufen. Kostenlose Dienste bieten hier keine garantierte Verfügbarkeit. Bei Ausfall beider Server bleibt die Einzelplatz-Demo separat nutzbar. Alle Besucher eines Servers teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
+Der Einstieg prüft Hostless und Render parallel. Der erste bereite Server mit mehr als zehn Sekunden bis zum nächsten Reset gewinnt. Beide Server haben getrennte Testbestände. Die Serverwahl überträgt keine Sitzungen oder Daten. Der Ersatzserver kann beim ersten Aufruf anlaufen. Kostenlose Dienste bieten hier keine garantierte Verfügbarkeit. Bei Ausfall beider Server bietet die Seite **Erneut prüfen** und **Lokal weiterplanen** an. Ein Wechsel zu einem anderen Server übernimmt weder den Bestand noch eine lokale Sicherung. Alle Besucher eines Servers teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
 
 Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
 
@@ -221,10 +256,13 @@ flowchart TB
     UI --> Calc["14 Werkzeuge · BigInt · IP-Validierung"]
     Calc --> Suite["Subnetting Suite · fünf Arbeitsbereiche"]
     Suite --> Quick["FLSM · VLSM · Subnetzbaum"]
+    Quick --> Ranges["Direktzugriff über BigInt-Intervalle"]
+    Ranges --> Stream["CSV in Blöcken · Browser oder CLI"]
     Quick --> Core["Gemeinsamer IPv4/IPv6-Kern · Präfixe · freie Intervalle"]
     Suite --> Core
     Quick -->|CIDR-Übernahme| Review
     Review --> Draft["Entwurf im Arbeitsspeicher · Eingaben zurücksetzen · Bereiche anhängen"]
+    Draft --> Vault["Optional · verschlüsselte Sicherung in IndexedDB"]
     Draft --> Reports
     Core --> Review
     Suite --> Review["Vorschau · Konflikte · Freigabe"]
@@ -293,6 +331,7 @@ sequenceDiagram
 | Daten | Speicherort und Lebensdauer |
 |---|---|
 | Demobestand | Arbeitsspeicher der Seite bis zum Neuladen |
+| Optionale Entwurfssicherung | Verschlüsselt in IndexedDB, unabhängig vom Demo-Reset |
 | Rechenverlauf | Die letzten 30 bestätigten Eingaben im aktuellen Tab bis zum Neuladen |
 | Sprache | Browserprofil, bleibt nach einem Neustart erhalten |
 | Einzelplatzbestand | IndexedDB des jeweiligen Ursprungs |

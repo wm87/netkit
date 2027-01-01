@@ -7,6 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "bench:range": "node --max-old-space-size=64 scripts/bench-range.js",
+    "range": "node scripts/range.js",
     "team:sync": "node --env-file-if-exists=.private/team.env --env-file-if-exists=.private/sync.env server/sync.ts",
     "team:init": "node server/setup.ts",
     "team": "node --env-file-if-exists=.private/team.env server/start.ts",

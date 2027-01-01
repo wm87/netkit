@@ -49,6 +49,20 @@ try {
       timeout: 10000,
     });
     await chooser.close();
+    const down = await browser.newPage({
+      serviceWorkers: "block",
+      locale: "de-DE",
+    });
+    await down.route(
+      /^https:\/\/wm87-netkit-team\.(hostless\.app|onrender\.com)\/health/,
+      (route) => route.abort(),
+    );
+    await down.goto(url + "#team");
+    await down
+      .getByText("Lokal weiterplanen", { exact: true })
+      .click({ timeout: 8000 });
+    await expect(down.locator(".workbar")).toBeVisible();
+    await down.close();
   }
   await page.goto(url);
   await expect(page.getByText("192.168.1.255", { exact: true })).toBeVisible();

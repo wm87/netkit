@@ -22,9 +22,9 @@ export function Documents({
     [busy, lock] = useState(false);
   const filtered = nets.filter((s) => !site || s.site === site),
     cols = headings(),
-    items = table(filtered, all),
     sites = [...new Set(nets.map((s) => s.site))],
-    offset = Math.min(page, Math.max(0, Math.ceil(items.length / 50) - 1)) * 50;
+    offset =
+      Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1)) * 50;
   const doc = (rows: string[][], subset: Segment[]): Rows => [
     ...rows.flatMap((row) =>
       row
@@ -37,6 +37,9 @@ export function Documents({
     warn("");
     lock(true);
     try {
+      const items = ["PDF", "CSV", "XLSX"].includes(format)
+        ? table(filtered, all)
+        : [];
       const rows = [cols, ...items];
       if (format === "PDF")
         return await download(doc(items, filtered), "Subnetting", "pdf", [
@@ -102,7 +105,7 @@ export function Documents({
     <section>
       <div className="line">
         <h2>
-          {t("Subnetztabelle", "Subnet table")} · {items.length}
+          {t("Subnetztabelle", "Subnet table")} · {filtered.length}
         </h2>
         <label>
           <select
@@ -130,24 +133,27 @@ export function Documents({
             </tr>
           </thead>
           <tbody>
-            {items.slice(offset, offset + 50).map((row) => (
-              <tr key={row[0]}>
-                {row.map((v, i) => (
-                  <td key={i}>{v || "–"}</td>
-                ))}
-              </tr>
-            ))}
+            {table(filtered.slice(offset, offset + 50), all, offset).map(
+              (row) => (
+                <tr key={row[0]}>
+                  {row.map((v, i) => (
+                    <td key={i}>{v || "–"}</td>
+                  ))}
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
-      {items.length > 50 && (
+      {filtered.length > 50 && (
         <div className="line">
           <button disabled={!offset} onClick={() => go(offset / 50 - 1)}>
             ←
           </button>
-          {offset + 1}–{Math.min(items.length, offset + 50)} / {items.length}
+          {offset + 1}–{Math.min(filtered.length, offset + 50)} /{" "}
+          {filtered.length}
           <button
-            disabled={offset + 50 >= items.length}
+            disabled={offset + 50 >= filtered.length}
             onClick={() => go(offset / 50 + 1)}
           >
             →

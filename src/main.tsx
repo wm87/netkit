@@ -1,3 +1,5 @@
+import { RangeView } from "./features/subnetting/RangeView";
+import { equalRange } from "./core/subnetting/ranges";
 import { useRef, memo, useState, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -999,6 +1001,12 @@ function App() {
                       </button>
                     </div>
                   )}
+                  {page && !error && !draft.some((v, i) => v !== values[i]) && (
+                    <RangeView
+                      key={values.join("|")}
+                      create={() => equalRange(values[0], page.p)}
+                    />
+                  )}
                   <Table rows={rows} />
                 </section>
               ) : (
@@ -1163,37 +1171,35 @@ const primary = "https://wm87-netkit-team.hostless.app",
 function DemoEntry() {
   const [unavailable, show] = useState(false);
   useEffect(() => {
-    let live = true;
-    async function connect() {
-      for (const url of [primary, secondary]) {
-        if (!live) return;
-        try {
-          const res = await fetch(url + "/health", {
-            cache: "no-store",
-            credentials: "omit",
-            redirect: "error",
-            signal: AbortSignal.timeout(url === primary ? 5000 : 30000),
-          });
-          if (!res.ok) continue;
-          const data = await res.json();
-          if (
-            live &&
-            data.ready &&
-            data.sandbox?.resetAt > Date.now() + 10000
-          ) {
-            location.replace(url + "/#suite");
-            return;
-          }
-        } catch {
-          continue;
-        }
-      }
-      if (live) show(true);
+    const controller = new AbortController();
+    async function ready(url: string) {
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(url === primary ? 8000 : 35000),
+      ]);
+      const response = await fetch(url + "/health", {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal,
+      });
+      if (!response.ok) throw Error("Unavailable");
+      const data = await response.json();
+      if (data.ready !== true || !(data.sandbox?.resetAt > Date.now() + 10000))
+        throw Error("Reset");
+      return url;
     }
-    void connect();
-    return () => {
-      live = false;
-    };
+    void Promise.any([ready(primary), ready(secondary)])
+      .then((url) => {
+        if (!controller.signal.aborted) {
+          controller.abort();
+          location.replace(url + "/#suite");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) show(true);
+      });
+    return () => controller.abort();
   }, []);
   return (
     <div className="app">
@@ -1214,6 +1220,23 @@ function DemoEntry() {
               "Each demo has independent test data. Use fictional data only.",
             )}
           </p>
+          {unavailable && (
+            <div className="line">
+              <button onClick={() => location.reload()}>
+                {t("Erneut prüfen", "Retry")}
+              </button>
+              <a
+                href="./#suite"
+                onClick={(e) => {
+                  e.preventDefault();
+                  location.hash = "#suite";
+                  location.reload();
+                }}
+              >
+                {t("Lokal weiterplanen", "Continue locally")}
+              </a>
+            </div>
+          )}
           <div className="line">
             <a href={primary + "/#suite"}>Hostless</a>
             <a href={secondary + "/#suite"}>Render</a>

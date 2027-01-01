@@ -31,9 +31,9 @@ test("Suite · apply compact plan and inspect previous pages", async ({
   await click("Direkt freigeben");
   await click("Bestand · 103");
   await click("Änderungen");
-  await expect(suite.locator(".suite details")).toHaveCount(100);
+  await expect(suite.locator(".suite details:visible")).toHaveCount(100);
   await click("Ältere");
-  await expect(suite.locator(".suite details").first()).toBeVisible();
+  await expect(suite.locator(".suite details:visible").first()).toBeVisible();
 });
 test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
   await page.goto(server.resolvedUrls.local[0] + "#suite");
@@ -74,7 +74,7 @@ test("Suite · Dual Stack, approval, export and mobile", async ({ page }) => {
   await page.reload();
   await click("IPAM");
   await click("Änderungen");
-  await expect(suite.locator(".suite details")).toHaveCount(12);
+  await expect(suite.locator(".suite details:visible")).toHaveCount(12);
 });
 for (const width of [1440, 390])
   test("Werkzeuge bei " + width + "px", async ({ page }) => {
@@ -339,4 +339,88 @@ test("Plan continuation includes previous allocations beyond 4096", async ({
   await expect(
     main.getByRole("button", { name: "Direkt freigeben" }),
   ).toBeEnabled();
+});
+
+test("Virtual IPv6 last row, preview seek and draft restore after a reload", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.goto(server.resolvedUrls.local[0] + "#suite/flsm");
+  const main = page.locator("main");
+  const click = (name) =>
+    main
+      .getByRole("button", { name, exact: true })
+      .first()
+      .click({ timeout: 10000 });
+  await main.getByRole("textbox", { name: "Ausgangsnetz" }).fill("::/0");
+  await main.getByLabel("Zielpräfix").fill("128");
+  await click("Berechnen");
+  await main.locator(".range-panel summary").click();
+  await click("Gesamtbereich anzeigen");
+  await click("Letzte Zeile");
+  await expect(main.locator(".range-list")).toContainText(
+    "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128",
+  );
+  await click("In Planung übernehmen");
+  await click("Letztes Netz");
+  await expect(main.locator(".chips")).toContainText("::ff/128");
+  const open = async (p, pass) => {
+    await p.locator(".draft-panel summary").click();
+    await p.getByLabel("Entwurfs-Passphrase").fill(pass);
+    await p.getByRole("button", { name: "Entsperren oder aktivieren" }).click();
+  };
+  const password = "Only a test passphrase";
+  const saved = async (p) =>
+    expect(p.locator(".draft-panel")).toContainText(
+      "Verschlüsselt gespeichert",
+      { timeout: 15000 },
+    );
+  await open(page, password);
+  await saved(page);
+  page.on("dialog", (d) => d.accept());
+  await page.reload();
+  await open(page, "Wrong passphrase");
+  await expect(main.locator(".draft-panel")).toContainText(
+    "Entsperren fehlgeschlagen",
+  );
+  await page.getByLabel("Entwurfs-Passphrase").fill(password);
+  await click("Entsperren oder aktivieren");
+  await saved(page);
+  await expect(main.getByText(/Vorschau · 256/)).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto(server.resolvedUrls.local[0] + "#suite");
+  await open(other, password);
+  await saved(other);
+  await main.getByLabel("IPv6-Basisnetz").fill("::/1");
+  await expect(main.locator(".draft-panel")).toContainText("anderen Tab", {
+    timeout: 15000,
+  });
+  await other.close();
+});
+
+test("CSV export across browser pages without the native file picker", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(globalThis, "showSaveFilePicker", {
+      value: undefined,
+    }),
+  );
+  await page.goto(server.resolvedUrls.local[0] + "#suite/flsm");
+  const main = page.locator("main");
+  const click = (name) =>
+    main.getByRole("button", { name, exact: true }).first().click();
+  await main.getByRole("textbox", { name: "Ausgangsnetz" }).fill("10.0.0.0/8");
+  await click("Berechnen");
+  await main.locator(".range-panel summary").click();
+  await click("Gesamtbereich anzeigen");
+  await main.getByLabel("CSV bis Zeile").fill("5000");
+  const pending = page.waitForEvent("download");
+  await click("Bereich als CSV");
+  const stream = await (await pending).createReadStream();
+  let body = "";
+  for await (const chunk of stream) body += chunk.toString();
+  const lines = body.trim().split("\r\n");
+  expect(lines).toHaveLength(5001);
+  expect(lines.at(-1)).toBe("5000,10.19.135.0/24");
 });

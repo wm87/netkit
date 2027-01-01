@@ -34,7 +34,7 @@ export function headings() {
     "DNS",
   ];
 }
-export function table(nets: Segment[], all: Segment[]) {
+export function table(nets: Segment[], all: Segment[], offset = 0) {
   const list = all
     .filter((s) => !expired(s))
     .map((s) => ({ id: s.id, a: network(s.cidr), scope: scope(s) }))
@@ -58,7 +58,7 @@ export function table(nets: Segment[], all: Segment[]) {
     const a = network(s.cidr),
       pad = !a.v6 && a.p < 31 ? 1n : 0n;
     return [
-      String(i + 1),
+      String(offset + i + 1),
       a.cidr,
       s.name,
       s.site,

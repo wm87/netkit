@@ -246,7 +246,7 @@ function place(
     }
   }
 }
-export function design(c: Config, nets: Segment[]) {
+export function design(c: Config, nets: Segment[], windowSize = 4096n) {
   if (!/^\d{1,39}$/.test(c.offset) || !/^\d{1,39}$/.test(c.repeat))
     throw Error(t("Startindex und Anzahl prüfen", "Check offset and count"));
   const offset = BigInt(c.offset);
@@ -317,7 +317,9 @@ export function design(c: Config, nets: Segment[]) {
       }
       const count = mixed
         ? 1
-        : Number(requested - offset > 4096n ? 4096n : requested - offset);
+        : Number(
+            requested - offset > windowSize ? windowSize : requested - offset,
+          );
       if (mixed && expr.startsWith("s"))
         throw Error("s → " + t("Anzahl Netze", "Subnet count"));
       return Array.from({ length: count }, (_, i) => {
