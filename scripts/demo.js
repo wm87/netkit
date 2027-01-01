@@ -63,6 +63,33 @@ try {
       .click({ timeout: 8000 });
     await expect(down.locator(".workbar")).toBeVisible();
     await down.close();
+    const recovery = await browser.newPage({
+      serviceWorkers: "block",
+      locale: "de-DE",
+    });
+    let ready = false;
+    await recovery.route(
+      /^https:\/\/wm87-netkit-team\.(hostless\.app|onrender\.com)\/health/,
+      (route) =>
+        ready && route.request().url().includes("hostless.app")
+          ? route.fulfill({
+              json: { ready: true, sandbox: { resetAt: Date.now() + 60000 } },
+              headers: { "Access-Control-Allow-Origin": "*" },
+            })
+          : route.abort(),
+    );
+    await recovery.route("https://wm87-netkit-team.hostless.app/", (route) =>
+      route.fulfill({ body: "Recovered" }),
+    );
+    await recovery.goto(url + "#team");
+    await expect(
+      recovery.getByText("Lokal weiterplanen", { exact: true }),
+    ).toBeVisible();
+    ready = true;
+    await recovery.waitForURL("https://wm87-netkit-team.hostless.app/#suite", {
+      timeout: 15000,
+    });
+    await recovery.close();
   }
   await page.goto(url);
   await expect(page.getByText("192.168.1.255", { exact: true })).toBeVisible();

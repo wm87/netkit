@@ -8,6 +8,7 @@ import {
   inventoryRows,
   inspect,
   validate,
+  planDelta,
   type Segment,
   type Plan,
   type Pool,
@@ -130,14 +131,8 @@ export function Inventory({
         sessionPlan = next;
         set(next);
       } else if (team) {
-        const byId = new Map(plan.nets.map((n) => [n.id, n]));
-        const upsert = checked.nets.filter((n) => {
-          const before = byId.get(n.id);
-          byId.delete(n.id);
-          return !before || JSON.stringify(before) !== JSON.stringify(n);
-        });
-        const delta = { upsert, remove: [...byId.keys()] };
-        if (JSON.stringify(delta).length < JSON.stringify(next.plan).length) {
+        const delta = planDelta(plan, checked);
+        if (delta) {
           const result = await api<{
             revision: string;
             changes: Plan["changes"];

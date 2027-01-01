@@ -62,7 +62,21 @@ Die Seitenleiste hat 14 Einträge. Subnetzplaner, VLSM-Rechner und Subnetzbaum s
 | CSV-Export | **Ab Zeile** und **CSV bis Zeile** sind inklusive. Das Ende ist anfangs auf höchstens 100.000 gesetzt und kann geändert werden. Die Datei enthält Zeilennummer und CIDR. Zum Sichern von Metadaten dient der JSON-Export unter Dokumentation. |
 | Ressourcen | Browser mit Dateidialog schreiben direkt in die Datei. Alternativ nutzt NetKit bei Unterstützung den privaten Dateispeicher des Browsers mit dessen Speicherquote. Ohne beide Schnittstellen bleibt der Download im Speicher auf 100.000 Zeilen je Datei beschränkt. Die CLI schreibt unabhängig vom Browser. |
 
-**Bearbeitbare Entwürfe** – Die Bereichsansicht reserviert keine Netze. Für ungleich große VLSM-Zuweisungen, IPAM, Konfliktprüfung, Freigaben, vollständige Berichte und verschlüsselte Sicherungen verarbeitet NetKit weiterhin konkrete Objekte. Dafür müssen die jeweiligen Daten in den verfügbaren Speicher passen. Die Größenlimits für Team-Anfragen und JSON-Importe gelten weiterhin. Die vollständige Aufzählung aller IPv6-Adressen ist praktisch nicht durchführbar. Wähle für den Export einen sinnvollen Ausschnitt.
+**Bearbeitbare Entwürfe** – Die Bereichsansicht reserviert keine Netze. Für einzeln bearbeitbare VLSM-Zuweisungen, IPAM, Konfliktprüfung, Freigaben, vollständige Berichte und verschlüsselte Sicherungen verarbeitet NetKit weiterhin konkrete Objekte. Dafür müssen die jeweiligen Daten in den verfügbaren Speicher passen. Die Größenlimits für Team-Anfragen und JSON-Importe gelten weiterhin. Die vollständige Aufzählung aller IPv6-Adressen ist praktisch nicht durchführbar. Wähle für den Export einen sinnvollen Ausschnitt.
+
+### Große VLSM-Dateien und kompakte Listen
+
+**[VLSM mit Datei öffnen](https://wm87.github.io/netkit-demo/#suite/vlsm)** – Stelle das Ausgangsnetz ein und bestätige mit **Berechnen**. Öffne **Gesamtbereich · Direktzugriff und CSV**. Wähle eine UTF-8-Datei mit Hostzahlen oder festen Präfixen, zum Beispiel `100, 2, 1` für `192.168.0.0/24`. Trennzeichen dürfen Leerzeichen, Kommas, Semikolons oder Zeilenumbrüche sein. Die Datei enthält ausschließlich Bedarfe, keine Kopfzeile oder Spalten für Namen. Die Liste enthält `192.168.0.0/25`, `192.168.0.128/31` und `192.168.0.130/32`.
+
+Die Berechnung liest den Text stückweise und zählt die erforderlichen Blöcke je Präfix. Dafür reichen 33 Zähler für IPv4 und 129 für IPv6. Die größten Netze werden zuerst in einem leeren Ausgangsnetz platziert. Ein Test verarbeitet eine Million Anforderungen mit vier Präfixlängen. Für reservierte Adressen, individuelle Metadaten, Freigaben und IPAM-Belegungen nutze die erweiterte Planung.
+
+**Gesamtliste kompakt speichern** erzeugt eine unverschlüsselte `.nkr`-Datei. Sie beschreibt jeweils das erste Netz und die Anzahl direkt aufeinanderfolgender Netze gleicher Größe. Die Reihenfolge bleibt erhalten. Der vollständige IPv6-Raum in /128-Blöcken passt in einen einzigen Eintrag.
+
+```json
+{"format":"NetKit-Ranges/1","blocks":[{"cidr":"::/128","count":"340282366920938463463374607431768211456"}]}
+```
+
+Öffne die Datei wieder in der Bereichsansicht und wähle den gewünschten Ausschnitt. Die kompakte Darstellung ist verlustfrei für die geordnete CIDR-Liste. Sie enthält keine Standorte, Benutzer, Reservierungen oder ursprünglichen Hostzahlen. Bei vielen voneinander unabhängigen Blöcken wächst sie mit deren Anzahl. Sie ist kein vollständiges IPAM-Backup.
 
 ### Entwürfe nach einem Neustart wiederherstellen
 
@@ -71,7 +85,14 @@ Die Seitenleiste hat 14 Einträge. Subnetzplaner, VLSM-Rechner und Subnetzbaum s
 3. Nach Neuladen, erneutem Anmelden oder einem Demo-Reset dieselbe Adresse und dasselbe Browserprofil verwenden. Im Team dasselbe Konto beziehungsweise in der öffentlichen Demo dieselbe Rolle öffnen. Sicherung mit der Passphrase entsperren. Beim Wechsel aus der Suite zu einem anderen Werkzeug wird die Sicherung pausiert.
 4. Über **Lokale Sicherung löschen** lässt sich die entsperrte Kopie entfernen. Ohne Passphrase ist keine Wiederherstellung möglich. Löschen der Browserdaten entfernt auch die lokale Sicherung.
 
-NetKit hält pro Browserprofil, Ursprung und Kontokontext eine verschlüsselte Kopie in IndexedDB. [DraftVault](src/features/subnetting/DraftVault.tsx) nutzt Web Crypto mit PBKDF2-SHA-256 und AES-GCM. Die Passphrase wird nicht an den Teamserver gesendet. Ein Versionsvergleich verhindert, dass ein älterer Tab eine neuere Sicherung still überschreibt. Diese Sicherung enthält den Planungsentwurf und seine Eingaben. Sie umfasst weder den Verlauf des Subnetzbaums noch einen vollständigen IPAM-Datenbankstand. Für die Übertragung zwischen Geräten oder Servern gibt es weiterhin **Dokumentation → JSON**. Die exportierte JSON-Datei ist unverschlüsselt.
+NetKit hält pro Browserprofil, Ursprung und Kontokontext eine verschlüsselte Kopie in IndexedDB. [DraftVault](src/features/subnetting/DraftVault.tsx) nutzt Web Crypto mit PBKDF2-SHA-256 und AES-GCM. Die Passphrase wird nicht an den Teamserver gesendet. Ein Versionsvergleich verhindert, dass ein älterer Tab eine neuere Sicherung still überschreibt. Diese Sicherung enthält den Planungsentwurf und seine Eingaben. Sie umfasst weder den Verlauf des Subnetzbaums noch einen vollständigen IPAM-Datenbankstand. **Verschlüsselter Gerätewechsel** – Trage eine eigene Passphrase ein und wähle **Verschlüsselte Datei speichern**. Bei bereits aktivierter lokaler Sicherung gilt deren Passphrase. Übertrage die `.nkd`-Datei auf das Zielgerät. Öffne dort die Planung, pausiere gegebenenfalls die lokale Sicherung, trage die Passphrase ein und wähle **Verschlüsselte Datei öffnen**. Die Datei wird nur im Browser entschlüsselt. Bei einem falschen Schlüssel oder beschädigtem Inhalt bleibt der aktuelle Entwurf erhalten. Der Import ist bis 128 MiB vorgesehen und erzeugt neue IDs für die Netze. Es werden keine Freigaben übertragen. Speichere erst nach Prüfung der Zielumgebung ins IPAM.
+
+| Format | Verwendung | Verschlüsselung |
+|---|---|---|
+| `.nkd` | Portabler Planungsentwurf mit Eingaben und Vorschau | Passphrase erforderlich |
+| `.nkr` | Kompakte geordnete CIDR-Liste, auch für den CLI-Export | Keine |
+| `.json` | NetKit-Plan zum Datenaustausch über Dokumentation | Keine |
+| `.csv` | Ausgewählte Zeilen für Tabellen und andere Werkzeuge | Keine |
 
 ### Bereichsexport über Node.js
 
@@ -80,6 +101,9 @@ Nach `npm ci` stehen die folgenden Befehle unter Windows, Linux und macOS zur Ve
 ```sh
 npm run range -- 2001:db8::/32 64 1 1000000 netkit-ipv6.csv
 npm run range -- 10.0.0.0/8 24 257 512 netkit-ipv4.csv
+npm run range -- ::/0 128 1 all ipv6.nkr
+npm run range -- --ranges ipv6.nkr 1000 2000 ausschnitt.csv
+npm run range -- --vlsm=192.168.0.0/24 bedarf.txt 1 all bedarf.nkr
 npm run bench:range
 ```
 
@@ -142,7 +166,7 @@ Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfu
 
 **[Team-Demo mit automatischer Serverwahl öffnen ↗](https://wm87.github.io/netkit-demo/#team)** · [Hostless](https://wm87-netkit-team.hostless.app/#suite) · [Render](https://wm87-netkit-team.onrender.com/#suite) · [Serverstatus und Version](https://wm87-netkit-team.hostless.app/health)
 
-Der Einstieg prüft Hostless und Render parallel. Der erste bereite Server mit mehr als zehn Sekunden bis zum nächsten Reset gewinnt. Beide Server haben getrennte Testbestände. Die Serverwahl überträgt keine Sitzungen oder Daten. Der Ersatzserver kann beim ersten Aufruf anlaufen. Kostenlose Dienste bieten hier keine garantierte Verfügbarkeit. Bei Ausfall beider Server bietet die Seite **Erneut prüfen** und **Lokal weiterplanen** an. Ein Wechsel zu einem anderen Server übernimmt weder den Bestand noch eine lokale Sicherung. Alle Besucher eines Servers teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
+Der Einstieg prüft Hostless und Render parallel. Der erste bereite Server mit mehr als zehn Sekunden bis zum nächsten Reset gewinnt. Beide Server haben getrennte Testbestände. Die Serverwahl überträgt keine Sitzungen oder Daten. Der Ersatzserver kann beim ersten Aufruf anlaufen. Kostenlose Dienste bieten hier keine garantierte Verfügbarkeit. Bei Ausfall beider Server bietet die Seite **Erneut prüfen** und **Lokal weiterplanen** an. Solange die Einstiegsseite sichtbar bleibt, wiederholt sie die Prüfung nach fünf und anschließend nach 15 Sekunden. Auch eine wiederkehrende Internetverbindung löst eine Prüfung aus. Es gibt keine dauerhaften Hintergrundaufrufe zum Wachhalten der Server. Ein Wechsel zu einem anderen Server übernimmt weder den Bestand noch eine lokale Sicherung. Alle Besucher eines Servers teilen sich einen öffentlichen Testbestand. Auch die Administratorrolle ist frei zugänglich. Gib ausschließlich fiktive Daten ein. Die Demo läuft auf [Hostless Free](https://hostless.cloud/) ohne planmäßigen Ruhezustand bei Inaktivität. Bei einem Neustart oder Deployment beginnt ein neuer Durchlauf. Während des Resets kann der Server kurzzeitig unerreichbar sein.
 
 Wähle eine Rollenkarte oder nutze **Anderes Konto** mit dem jeweiligen Benutzernamen und dem gemeinsamen Testpasswort `NetKit-Private-Test`.
 
@@ -257,11 +281,13 @@ flowchart TB
     Calc --> Suite["Subnetting Suite · fünf Arbeitsbereiche"]
     Suite --> Quick["FLSM · VLSM · Subnetzbaum"]
     Quick --> Ranges["Direktzugriff über BigInt-Intervalle"]
+    Ranges --> Compact["Kompakte Liste · .nkr"]
     Ranges --> Stream["CSV in Blöcken · Browser oder CLI"]
     Quick --> Core["Gemeinsamer IPv4/IPv6-Kern · Präfixe · freie Intervalle"]
     Suite --> Core
     Quick -->|CIDR-Übernahme| Review
     Review --> Draft["Entwurf im Arbeitsspeicher · Eingaben zurücksetzen · Bereiche anhängen"]
+    Draft --> Portable["Portabler verschlüsselter Entwurf · .nkd"]
     Draft --> Vault["Optional · verschlüsselte Sicherung in IndexedDB"]
     Draft --> Reports
     Core --> Review
@@ -339,6 +365,15 @@ sequenceDiagram
 | Identitäten und Rechte | `nk.accounts` und `nk.permissions` |
 | Sitzungen und SSO | `nk.sessions` mit gehashten Sitzungsschlüsseln und `nk.flows` mit kurzlebigen Anmeldevorgängen |
 | Audit und Archivnachweise | `nk.audit` und `nk.archive`, optional mit externer Objektversion |
+
+### Team-API für größere Bestände
+
+- `GET /api/networks?limit=100` liefert die für den Benutzer sichtbaren Netze sowie `total`, `next` und `revision`. Je Anfrage sind 1 bis 500 Einträge möglich. Nutze für Folgeseiten `start=` mit dem Wert von `next` und dieselbe `revision`. Bei HTTP 409 die Serie erneut beginnen, damit keine Seiten unterschiedlicher Bestände vermischt werden.
+- `PUT /api/plan` akzeptiert den vollständigen Plan oder ein Objekt mit `revision` und `delta`. Das Delta enthält `upsert` mit vollständigen neuen oder geänderten Netzen und `remove` mit zu entfernenden IDs. Die App vergleicht normalisierte Einträge und verwendet bei kleinen Änderungen die kürzere Anfrage. Beide Varianten durchlaufen serverseitig die Rechteprüfung, Konfliktprüfung, Freigaberegeln und Audit-Protokollierung.
+- Der Server überprüft die Revision unter einer PostgreSQL-Zeilensperre. Bei einem Konflikt erhält der Client HTTP 409. Es erfolgt kein automatisches Überschreiben des fremden Stands.
+- Die Seiten-API begrenzt die übertragene Antwort. Die Datenbank hält aktuell den Gesamtbestand als JSONB-Dokument. Die Web-App lädt weiterhin den sichtbaren Bestand zur Bearbeitung. Die Größenlimits für den gespeicherten Bestand bleiben zum Schutz der kostenlosen Server wirksam.
+
+Der [Integrationstest](server/integration.ts) verwendet isolierte Testdaten und mehrere angemeldete Sitzungen. Er prüft 24 parallele Seitenabrufe und sechs konkurrierende Schreibversuche auf derselben Revision. Genau eine Änderung darf angenommen werden. Diese Prüfung ist keine Messung der garantierten Benutzerzahl oder Latenz der öffentlichen Dienste.
 
 ### Quellcode und Schnittstellen
 

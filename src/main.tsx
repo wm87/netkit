@@ -1194,17 +1194,42 @@ function DemoEntry() {
         throw Error("Reset");
       return url;
     }
-    void Promise.any([ready(primary), ready(secondary)])
-      .then((url) => {
-        if (!controller.signal.aborted) {
-          controller.abort();
-          location.replace(url + "/#suite");
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) show(true);
-      });
-    return () => controller.abort();
+    let attempt = 0,
+      waiting = false,
+      timer: number | undefined;
+    function connect() {
+      if (controller.signal.aborted || waiting) return;
+      window.clearTimeout(timer);
+      waiting = true;
+      void Promise.any([ready(primary), ready(secondary)])
+        .then((url) => {
+          if (!controller.signal.aborted) {
+            controller.abort();
+            location.replace(url + "/#suite");
+          }
+        })
+        .catch(() => {
+          waiting = false;
+          if (controller.signal.aborted) return;
+          show(true);
+          if (attempt < 2) {
+            const delay = attempt++ === 0 ? 5000 : 15000;
+            timer = window.setTimeout(() => {
+              if (document.visibilityState === "visible") connect();
+            }, delay);
+          }
+        });
+    }
+    function online() {
+      if (document.visibilityState === "visible") connect();
+    }
+    window.addEventListener("online", online);
+    connect();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener("online", online);
+    };
   }, []);
   return (
     <div className="app">

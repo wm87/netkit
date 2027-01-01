@@ -355,3 +355,23 @@ export function inventoryRows(plan: Plan): Rows {
   }
   return rows;
 }
+
+// JSONB does not preserve the UI's property order. Normalize each prior row
+// before comparing so that an unchanged row never inflates a delta.
+export function planDelta(before: Plan, checked: Plan) {
+  const byId = new Map(before.nets.map((n) => [n.id, n]));
+  let retained = 0;
+  const upsert = checked.nets.filter((n) => {
+    const previous = byId.get(n.id);
+    byId.delete(n.id);
+    if (!previous) return true;
+    const canonical = JSON.stringify(schema.shape.nets.element.parse(previous));
+    if (canonical !== JSON.stringify(n)) return true;
+    retained += canonical.length;
+    return false;
+  });
+  const remove = [...byId.keys()];
+  return retained > JSON.stringify(remove).length + 32
+    ? { upsert, remove }
+    : undefined;
+}

@@ -131,3 +131,21 @@ test("One million VLSM allocations in a bounded prefix histogram", async () => {
   assert.equal(result.at(0n), "2001:db8::/64");
   assert.ok(result.at(999999n).endsWith("/128"));
 });
+
+import { planDelta, validate } from "../src/plan.ts";
+test("Delta contains only changed IDs even when JSONB reorders every field", () => {
+  const plan = validate({
+    version: 1,
+    nets: design({ ...initial, family: "IPv4" }, []).result,
+  });
+  const before = {
+    ...plan,
+    nets: plan.nets.map((n) => Object.fromEntries(Object.entries(n).reverse())),
+  };
+  const changed = { ...plan.nets[0], name: "Front office" };
+  const delta = planDelta(before, {
+    version: 1,
+    nets: [changed, plan.nets[1]],
+  });
+  assert.deepEqual(delta, { upsert: [changed], remove: [plan.nets[2].id] });
+});
