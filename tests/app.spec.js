@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { test, expect } from "@playwright/test";
 test("Suite · apply compact plan and inspect previous pages", async ({
   page,
@@ -491,4 +492,33 @@ test("Network directory direct link is usable on mobile without horizontal page 
   await page.getByLabel("Netze durchsuchen").fill("Berlin");
   await page.getByRole("button", { name: "Suchen", exact: true }).click();
   await expect(page.locator(".net-directory strong")).toHaveText("0–0 / 0");
+  const file = page.locator(".net-directory details");
+  await file.locator("summary").click();
+  const record = {
+    id: "test",
+    name: "Büro",
+    site: "Berlin",
+    vlan: "",
+    gateway: "",
+    dns: "",
+    hosts: [],
+    pools: [],
+    cidr: "2001:db8::/64",
+  };
+  const upload = async (content) => {
+    await file
+      .locator("input[type=file]")
+      .setInputFiles({
+        name: "test.ndjson",
+        mimeType: "application/x-ndjson",
+        buffer: Buffer.from(content),
+      });
+    await file.locator("button").first().click();
+  };
+  await upload((JSON.stringify(record) + "\r\n").repeat(301));
+  await expect(file.locator("li")).toHaveCount(25);
+  await expect(file).toContainText("301 / 301");
+  await upload(JSON.stringify(record) + "\n{");
+  await expect(file).toContainText("NDJSON · 2");
+  await expect(file.locator("li")).toHaveCount(0);
 });

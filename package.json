@@ -9,9 +9,12 @@
   "scripts": {
     "bench:range": "node --max-old-space-size=64 scripts/bench-range.js",
     "replica:init": "node scripts/replica.js init",
+    "replica:sync": "node scripts/replica.js sync",
+    "replica:async": "node scripts/replica.js async",
     "replica:status": "node scripts/replica.js status",
     "replica:test": "node scripts/replica.js test",
     "range": "node scripts/range.js",
+    "team:import": "node --env-file-if-exists=.private/team.env server/import.ts",
     "team:sync": "node --env-file-if-exists=.private/team.env --env-file-if-exists=.private/sync.env server/sync.ts",
     "team:init": "node server/setup.ts",
     "team": "node --env-file-if-exists=.private/team.env server/start.ts",

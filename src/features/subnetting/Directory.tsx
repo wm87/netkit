@@ -1,3 +1,4 @@
+import { networks, slices } from "../../network-lines";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../Team";
 import { t, fmt } from "../../language";
@@ -78,7 +79,7 @@ export function Directory({ local }: { local?: Segment[] }) {
     window.addEventListener("inventory-change", changed);
     return () => window.removeEventListener("inventory-change", changed);
   }, [query, busy]);
-  async function stream() {
+  async function stream(lines = false) {
     if (!page || !picker) return;
     lock(true);
     warn("");
@@ -88,10 +89,14 @@ export function Directory({ local }: { local?: Segment[] }) {
     let file: FileSystemWritableFileStream | undefined;
     try {
       file = await (
-        await picker.call(window, { suggestedName: "NetKit-inventory.json" })
+        await picker.call(window, {
+          suggestedName: lines
+            ? "NetKit-inventory.ndjson"
+            : "NetKit-inventory.json",
+        })
       ).createWritable();
       const revision = page.revision;
-      await file.write('{"version":1,"nets":[');
+      if (!lines) await file.write('{"version":1,"nets":[');
       let start: number | null = 0,
         count = 0;
       while (start !== null) {
@@ -109,15 +114,17 @@ export function Directory({ local }: { local?: Segment[] }) {
           );
         controller.signal.throwIfAborted();
         await file.write(
-          (count ? "," : "") +
-            batch.nets.map((n) => JSON.stringify(n)).join(","),
+          lines
+            ? batch.nets.map((n) => JSON.stringify(n) + "\n").join("")
+            : (count ? "," : "") +
+                batch.nets.map((n) => JSON.stringify(n)).join(","),
         );
         count += batch.nets.length;
         start = batch.next;
         report(fmt(count) + " / " + fmt(page.total));
       }
       if (count !== page.total) throw Error("Incomplete export");
-      await file.write("]}");
+      if (!lines) await file.write("]}");
       controller.signal.throwIfAborted();
       await file.close();
       report(t("Export abgeschlossen", "Export complete"));
@@ -257,8 +264,16 @@ export function Directory({ local }: { local?: Segment[] }) {
               {t("Seite als JSON", "Page as JSON")}
             </button>
             {picker && (
-              <button disabled={busy || !page.total} onClick={stream}>
+              <button disabled={busy || !page.total} onClick={() => stream()}>
                 {t("Alle Treffer als JSON", "All matches as JSON")}
+              </button>
+            )}
+            {picker && (
+              <button
+                disabled={busy || !page.total}
+                onClick={() => stream(true)}
+              >
+                {t("Alle Treffer als NDJSON", "All matches as NDJSON")}
               </button>
             )}
             {busy && (
@@ -270,6 +285,104 @@ export function Directory({ local }: { local?: Segment[] }) {
           <span role="status">{status}</span>
         </>
       )}
+      <FileSearch />
     </section>
+  );
+}
+
+function FileSearch() {
+  const [busy, lock] = useState(false),
+    [message, report] = useState(""),
+    [hits, show] = useState<string[]>([]);
+  const control = useRef<AbortController | null>(null);
+  useEffect(() => () => control.current?.abort(), []);
+  return (
+    <details>
+      <summary>
+        {t("Große NDJSON-Datei durchsuchen", "Search a large NDJSON file")}
+      </summary>
+      <p>
+        {t(
+          "Lokal und schreibgeschützt. Jedes Netz wird einzeln geprüft. Die ersten 25 Treffer erscheinen hier. Konflikte zwischen Netzen prüft der Serverimport.",
+          "Local, read-only scan. Checks individual records and displays the first 25 matches. Server import checks conflicts across records.",
+        )}
+      </p>
+      <form
+        className="line"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget),
+            file = data.get("file") as File;
+          const query = String(data.get("query")).trim().toLowerCase();
+          const controller = new AbortController();
+          control.current = controller;
+          lock(true);
+          report("");
+          show([]);
+          let count = 0,
+            total = 0;
+          const results: string[] = [];
+          try {
+            for await (const n of networks(slices(file, controller.signal))) {
+              count++;
+              const row = [
+                n.cidr,
+                n.name,
+                n.site,
+                n.tenant,
+                n.vrf,
+                n.vlan,
+              ].join(" ");
+              if (row.toLowerCase().includes(query)) {
+                if (total < 25) results.push(row);
+                total++;
+              }
+              if (count % 1000 === 0) report(fmt(count));
+            }
+            controller.signal.throwIfAborted();
+            show(results);
+            report(
+              t("Treffer", "Matches") + " · " + fmt(total) + " / " + fmt(count),
+            );
+          } catch (e) {
+            report(
+              controller.signal.aborted
+                ? t("Abgebrochen", "Cancelled")
+                : (e as Error).message,
+            );
+          } finally {
+            lock(false);
+          }
+        }}
+      >
+        <label>
+          NDJSON
+          <input
+            style={{ maxWidth: "100%", width: "15em" }}
+            type="file"
+            name="file"
+            accept=".ndjson,.jsonl"
+            required
+            disabled={busy}
+          />
+        </label>
+        <label>
+          {t("Dateifilter", "File filter")}
+          <input name="query" disabled={busy} />
+        </label>
+        <button disabled={busy}>{t("Datei prüfen", "Scan file")}</button>
+        {busy && (
+          <button type="button" onClick={() => control.current?.abort()}>
+            {t("Abbrechen", "Cancel")}
+          </button>
+        )}
+      </form>
+      <p role="status">{message}</p>
+      <ol style={{ overflowWrap: "anywhere" }}>
+        {hits.map((row, i) => (
+          <li key={i}>{row}</li>
+        ))}
+      </ol>
+    </details>
   );
 }

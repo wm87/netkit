@@ -372,13 +372,18 @@ sequenceDiagram
 
 ### Netzverzeichnis und große Bestände
 
+**Große Dateien direkt ausprobieren** – [Browser-Demo](https://wm87.github.io/netkit-demo/#suite/directory) · [Hostless](https://wm87-netkit-team.hostless.app/#suite/directory) · [Render](https://wm87-netkit-team.onrender.com/#suite/directory). Im Team als `viewer` anmelden. Unter **Große NDJSON-Datei durchsuchen** liest der Browser lokale Dateien in 64-KiB-Blöcken. Die Suche prüft jedes Netz, zählt alle Treffer und zeigt die ersten 25 an. Die Datei bleibt auf dem Gerät. Für diesen Weg gibt es keine 128-MiB-Grenze pro Datei. Pro Zeile gelten 4.194.304 UTF-16-Codeeinheiten. In Browsern mit Dateischreibzugriff erzeugt **Alle Treffer als NDJSON** einen Klartextexport der gefilterten Netze.
+
+**Einspielen auf einem eigenen Teamserver** – [Anleitung und Betriebsrisiken](docs/operations.md#ndjson-import). `npm run team:import -- netze.ndjson` führt eine Probe mit Rollback aus. Mit zusätzlichem `--apply` übernimmt PostgreSQL alle neuen Netze als ausstehend in einer Transaktion. Kollisionen oder ungültige Zeilen rollen den gesamten Import zurück. Der Konnektor lädt je Profil nur noch dessen Mandant und VRF.
+
+
 [Netzverzeichnis lokal ausprobieren](https://wm87.github.io/netkit-demo/#suite/directory) · [Hostless mit SQL-Suche](https://wm87-netkit-team.hostless.app/#suite/directory) · [Render mit SQL-Suche](https://wm87-netkit-team.onrender.com/#suite/directory)
 
 Öffne **Subnetting Suite → IPAM → Netzverzeichnis**. Nutze in der Team-Demo zum Lesen das Konto **viewer**. Bei direktem Einstieg lädt die Teamversion ausschließlich die aktuelle Seite. Suche beispielsweise nach `Berlin` und stelle die Seitengröße zwischen 25 und 500 ein. Der Filter gilt auch für den Export. **Seite als JSON** lädt die angezeigten Netze herunter. Bei nativem Dateidialog steht **Alle Treffer als JSON** zur Verfügung. Dieser Export schreibt je 500 Treffer und bricht bei einem Revisionswechsel ab. Browserdateien enthalten unverschlüsselte Geräte- und Pooldaten.
 
 **Bestehende Installationen vor dem Upgrade sichern.** Die Datenbankmigration stellt die Speicherung um. Vorher Teamserver und Sync-Dienst stoppen, die Sicherung prüfen und den [Migrations- und Rückkehrplan](docs/operations.md#umstellung-auf-einzelne-netzdatensätze) lesen.
 
-**Optionaler Standby für eigene Installationen** – [Einrichtung und Betriebsgrenzen](docs/operations.md#lokale-postgresql-replikation). `npm run replica:test` startet zwei isolierte PostgreSQL-18-Container, prüft die Übertragung von Beispieldaten sowie die Schreibsperre und entfernt anschließend die temporäre Testumgebung. Die beiden öffentlichen Live-Demos bleiben getrennte, regelmäßig zurückgesetzte Testbestände.
+**Optionaler Standby für eigene Installationen** – `npm run replica:sync` aktiviert synchrone Bestätigungen. Bei Ausfall des Standbys können Schreibvorgänge warten. `npm run replica:async` stellt den asynchronen Betrieb wieder her. [Einrichtung und Betriebsgrenzen](docs/operations.md#lokale-postgresql-replikation). `npm run replica:test` startet zwei isolierte PostgreSQL-18-Container, prüft synchrone Übertragung, Schreibsperre, die Übernahme nach Entfernung des Primärcontainers und den ersten Schreibvorgang auf dem neuen Primärserver. Danach entfernt der Test die temporäre Umgebung. Die beiden öffentlichen Live-Demos bleiben getrennte, regelmäßig zurückgesetzte Testbestände.
 
 ### Team-API für größere Bestände
 

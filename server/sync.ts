@@ -35,7 +35,7 @@ async function run(t: Target) {
   const snapshot = await transaction(db, async (c) => {
     const row = (await c.query("SELECT revision FROM nk.inventory FOR SHARE"))
       .rows[0];
-    return { revision: row.revision, plan: await readRows(c) };
+    return { revision: row.revision, plan: await readRows(c, scope(t)) };
   });
   const plan = validate(snapshot.plan);
   const meta = {
@@ -79,6 +79,16 @@ async function run(t: Target) {
         [snapshot.revision],
       );
       if (!saved.rowCount) throw Error("Concurrent plan update");
+      if (
+        added.some((n) => scope(n) !== scope(t)) ||
+        (
+          await c.query(
+            "SELECT 1 FROM nk.networks WHERE id=ANY($1::text[]) LIMIT 1",
+            [added.map((n) => n.id)],
+          )
+        ).rowCount
+      )
+        throw Error("Invalid scope or duplicate ID");
       await writeRows(c, next.nets.slice(plan.nets.length), []);
       if (!(await withinBudget(c, inventoryLimit())))
         throw Error("Inventory exceeds budget");

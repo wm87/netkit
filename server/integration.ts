@@ -1,3 +1,4 @@
+import { ingest } from "./bulk.ts";
 import pg from "pg";
 import { connection } from "./db.ts";
 import { example } from "../src/example.ts";
@@ -351,6 +352,40 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       (await db.query("SELECT plan FROM nk.inventory")).rows[0].plan,
       null,
     );
+    if (ci) {
+      const records = Array.from({ length: 105 }, (_, i) => ({
+        ...item,
+        id: name + "-bulk-" + i,
+        state: "approved",
+        cidr: "2001:db8:43:" + i.toString(16) + "::/64",
+      }));
+      async function* lines(items: unknown[]) {
+        for (const row of items) yield Buffer.from(JSON.stringify(row) + "\n");
+      }
+      const snapshot = async () =>
+        (
+          await db.query(
+            "SELECT revision, (SELECT count(*) FROM nk.networks) AS n,(SELECT count(*) FROM nk.audit) AS a,(SELECT count(*) FROM nk.history) AS h FROM nk.inventory",
+          )
+        ).rows[0];
+      const initial = await snapshot();
+      assert.equal(await ingest(db, lines(records)), 105);
+      assert.deepEqual(await snapshot(), initial);
+      for (const bad of [records[0], { ...records[0], id: "other" }, null]) {
+        await assert.rejects(ingest(db, lines([...records, bad]), true));
+        assert.deepEqual(await snapshot(), initial);
+      }
+      assert.equal(await ingest(db, lines(records), true), 105);
+      assert.equal(
+        (
+          await db.query("SELECT data FROM nk.networks WHERE id=$1", [
+            records[0].id,
+          ])
+        ).rows[0].data.state,
+        "pending",
+      );
+      assert.notEqual((await snapshot()).revision, initial.revision);
+    }
     const reset = await (await request(a, "GET", "plan")).json();
     reset.plan.nets = reset.plan.nets.filter(
       (n: { tenant: string }) => n.tenant !== name,
