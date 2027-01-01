@@ -1,3 +1,6 @@
+import pg from "pg";
+import { connection } from "./db.ts";
+import { example } from "../src/example.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -20,6 +23,39 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     admin = token();
     process.env.AUDIT_KEY = token();
     await migrate(ci, runtime, admin);
+    const owner = new pg.Pool(connection(ci));
+    try {
+      const rollback = await readFile(
+        new URL("./legacy-inventory.sql", import.meta.url),
+        "utf8",
+      );
+      await owner.query(rollback);
+      await owner.query("UPDATE nk.inventory SET plan=$1", [example]);
+      await migrate(ci, runtime, admin);
+      await migrate(ci, runtime, admin);
+      const converted = (
+        await owner.query("SELECT data FROM nk.networks ORDER BY seq")
+      ).rows.map((r) => r.data);
+      assert.deepEqual(
+        converted.map((n) => n.id),
+        example.nets.map((n) => n.id),
+      );
+      assert.equal(
+        (await owner.query("SELECT plan FROM nk.inventory")).rows[0].plan,
+        null,
+      );
+      await owner.query(rollback);
+      assert.deepEqual(
+        (await owner.query("SELECT plan FROM nk.inventory")).rows[0].plan.nets,
+        converted,
+      );
+      await owner.query("UPDATE nk.inventory SET plan=$1", [
+        { version: 1, nets: [] },
+      ]);
+      await migrate(ci, runtime, admin);
+    } finally {
+      await owner.end();
+    }
     url.username = "netkit_runtime";
     url.password = runtime;
     process.env.DATABASE_URL = url.href;
@@ -85,6 +121,18 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       });
     assert.equal((await request(a, "GET", "plan")).status(), 401);
     await login(a, "admin", admin);
+    const logo = await a.request.get(origin + "/logo.svg");
+    assert.equal(logo.status(), 200);
+    assert.match(logo.headers()["content-type"], /image\/svg/);
+    const partial = await a.request.get(origin + "/logo.svg", {
+      headers: { Range: "bytes=0-9" },
+    });
+    assert.equal(partial.status(), 206);
+    assert.equal((await partial.body()).length, 10);
+    assert.equal(
+      (await a.request.get(origin + "/assets/missing.js")).status(),
+      404,
+    );
     const before = await (await request(a, "GET", "plan")).json();
     assert.equal(
       (await (await request(a, "GET", "plan?known=" + before.revision)).json())
@@ -219,6 +267,30 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
     assert.ok(
       firstPage.nets.every((n: { tenant: string }) => n.tenant === name),
     );
+    const directory = await browser.newPage({
+      storageState: await editor.context().storageState(),
+    });
+    let fullReads = 0;
+    directory.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/plan") fullReads++;
+    });
+    await directory.goto(origin + "/#suite/directory");
+    await directory.locator(".net-directory tbody tr").first().waitFor();
+    assert.equal(
+      await directory.locator(".net-directory tbody tr").count(),
+      50,
+    );
+    await directory
+      .locator(".net-directory input[type=search]")
+      .fill("2001:db8:41:2::");
+    await directory.locator(".net-directory button.run").click();
+    await directory
+      .locator(".net-directory tbody")
+      .getByText("2001:db8:41:2::/64", { exact: true })
+      .waitFor();
+    assert.equal(await directory.locator(".net-directory tbody tr").count(), 1);
+    assert.equal(fullReads, 0);
+    await directory.close();
     const pageUrl = "networks?start=10&limit=10&revision=" + firstPage.revision;
     const began = performance.now();
     const pages = await Promise.all(
@@ -263,9 +335,22 @@ test("Team · PostgreSQL, permissions, browser sync, conflict, logout and audit"
       });
     assert.equal((await patch([item, item])).status(), 422);
     assert.equal((await patch([{ ...item, tenant: "outside" }])).status(), 403);
+    assert.equal(
+      (await patch([{ ...item, cidr: "2001:db8:41:2::/65" }])).status(),
+      422,
+    );
     const createdDelta = await patch([item]);
     assert.equal(createdDelta.status(), 200);
     assert.equal((await createdDelta.json()).changes.at(-1).id, item.id);
+    const search = await (
+      await request(editor, "GET", "networks?q=2001:db8:42:")
+    ).json();
+    assert.equal(search.total, 1);
+    assert.equal(search.nets[0].id, item.id);
+    assert.equal(
+      (await db.query("SELECT plan FROM nk.inventory")).rows[0].plan,
+      null,
+    );
     const reset = await (await request(a, "GET", "plan")).json();
     reset.plan.nets = reset.plan.nets.filter(
       (n: { tenant: string }) => n.tenant !== name,

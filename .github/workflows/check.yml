@@ -54,6 +54,8 @@ jobs:
         run: npm run team:test
         env:
           NETKIT_TEST_OWNER: postgres://postgres:ci-ephemeral@127.0.0.1:5432/netkit_test
+      - name: Verify isolated PostgreSQL standby and read-only replay
+        run: npm run replica:test
       - name: Stage tested browser files
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

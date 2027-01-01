@@ -434,13 +434,11 @@ test("Portable ranges and encrypted drafts round trip in another browser profile
   await page.goto(url + "#suite/vlsm");
   const main = page.locator("main");
   await main.locator(".range-panel summary").click();
-  await main
-    .locator(".range-panel input[type=file]")
-    .setInputFiles({
-      name: "hosts.txt",
-      mimeType: "text/plain",
-      buffer: globalThis.Buffer.from("100,2,1"),
-    });
+  await main.locator(".range-panel input[type=file]").setInputFiles({
+    name: "hosts.txt",
+    mimeType: "text/plain",
+    buffer: globalThis.Buffer.from("100,2,1"),
+  });
   await expect(main.locator(".range-list")).toContainText("192.168.0.130/32");
   const file = page.waitForEvent("download");
   await main.getByText("Gesamtliste kompakt speichern").click();
@@ -479,4 +477,18 @@ test("Portable ranges and encrypted drafts round trip in another browser profile
   } finally {
     await target.close();
   }
+});
+
+test("Network directory direct link is usable on mobile without horizontal page overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(server.resolvedUrls.local[0] + "#suite/directory");
+  await expect(page.locator(".net-directory h2")).toContainText(
+    "Netzverzeichnis",
+  );
+  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
+  await page.getByLabel("Netze durchsuchen").fill("Berlin");
+  await page.getByRole("button", { name: "Suchen", exact: true }).click();
+  await expect(page.locator(".net-directory strong")).toHaveText("0–0 / 0");
 });

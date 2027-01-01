@@ -1,3 +1,4 @@
+import { Directory } from "./features/subnetting/Directory";
 import { RangeView } from "./features/subnetting/RangeView";
 import { equalRange } from "./core/subnetting/ranges";
 import { useRef, memo, useState, useEffect, type ReactNode } from "react";
@@ -743,7 +744,15 @@ function App() {
           </div>
           {inSuite && (
             <div hidden={id !== 16}>
-              <Inventory id={16} seed="" navigation={navigation} />
+              {team && view === "directory" ? (
+                canPlan ? (
+                  <Directory />
+                ) : (
+                  <p>{t("Kein Leserecht.", "Read permission required.")}</p>
+                )
+              ) : (
+                <Inventory id={16} seed="" navigation={navigation} />
+              )}
             </div>
           )}
           {id === 9 || id === 16 ? null : custom(id) ? (

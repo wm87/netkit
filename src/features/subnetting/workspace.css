@@ -112,3 +112,42 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.net-directory {
+  min-width: 0;
+  max-width: 100%;
+}
+.net-directory .line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.net-directory input,
+.net-directory label {
+  max-width: 100%;
+  min-width: 0;
+}
+.net-scroll {
+  overflow: auto;
+  max-height: 58vh;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.net-scroll table {
+  border-collapse: collapse;
+  min-width: 100%;
+  white-space: nowrap;
+}
+.net-scroll td,
+.net-scroll th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.net-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}

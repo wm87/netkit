@@ -1,8 +1,15 @@
+import {
+  readRows,
+  writeRows,
+  affected,
+  withinBudget,
+  inventoryLimit,
+} from "./inventory.ts";
 import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rate from "@fastify/rate-limit";
-import serve from "@fastify/static";
+import send from "@fastify/send";
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
@@ -152,18 +159,31 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     res.type("text/html").header("Cache-Control", "no-store").send(index),
   );
   app.get("/index.html", async (_, res) => res.redirect("/"));
-  await app.register(serve, {
-    root: resolve("dist"),
-    prefix: "/assets/",
-    serve: false,
-  });
+  async function staticFile(
+    req: FastifyRequest,
+    res: FastifyReply,
+    path: string,
+  ) {
+    const result = await send(req.raw, path, {
+      root: resolve("dist"),
+      index: false,
+    });
+    if (result.type !== "file")
+      return res
+        .code(result.statusCode >= 400 ? result.statusCode : 404)
+        .send();
+    return res
+      .code(result.statusCode)
+      .headers(result.headers)
+      .send(result.stream);
+  }
   app.get("/assets/:name", async (req, res) => {
     const { name } = z
       .object({
         name: z.string().regex(/^[A-Za-z0-9_-]+\.(js|css|woff2|ttf)$/),
       })
       .parse(req.params);
-    return res.sendFile("assets/" + name);
+    return staticFile(req, res, "assets/" + name);
   });
   for (const file of [
     "manifest.webmanifest",
@@ -175,14 +195,16 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
     "license.txt",
     "third-party-licenses.txt",
   ])
-    app.get("/" + file, async (_, res) => res.sendFile(file));
+    app.get("/" + file, async (req, res) => staticFile(req, res, file));
   app.get("/health", async (_, reply) => {
     if (sandbox)
       reply
         .header("Access-Control-Allow-Origin", "https://wm87.github.io")
         .header("Cross-Origin-Resource-Policy", "cross-origin")
         .header("Cache-Control", "no-store");
-    await db.query("SELECT revision FROM nk.inventory");
+    await db.query(
+      "SELECT revision FROM nk.inventory LEFT JOIN nk.networks ON false",
+    );
     return { ready: true, sandbox };
   });
   const hash = (req: FastifyRequest) => digest(req.cookies[sid] || "");
@@ -337,7 +359,7 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
   });
   app.get("/api/networks", async (req) => {
     const actor = await authorized(req, "read");
-    const { revision, start, limit } = z
+    const { revision, start, limit, q } = z
       .strictObject({
         revision: z.uuid().optional(),
         start: z.coerce
@@ -347,30 +369,57 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
           .max(Number.MAX_SAFE_INTEGER)
           .default(0),
         limit: z.coerce.number().int().min(1).max(500).default(100),
+        q: z.string().trim().max(120).default(""),
       })
       .parse(req.query);
     if (start && !revision) fail(400);
-    const row = (await db.query("SELECT revision,plan FROM nk.inventory"))
-      .rows[0];
-    if (revision && revision !== row.revision) fail(409);
-    const nets = project(actor, row.plan).nets;
-    return {
-      revision: row.revision,
-      total: nets.length,
-      next: start + limit < nets.length ? start + limit : null,
-      nets: nets.slice(start, start + limit),
-    };
+    return transaction(db, async (c) => {
+      const row = (await c.query("SELECT revision FROM nk.inventory FOR SHARE"))
+        .rows[0];
+      if (revision && revision !== row.revision) fail(409);
+      const domain = actor.rights.includes("manage") ? null : scope(actor);
+      const filter =
+        "($1::text IS NULL OR domain=$1) AND ($2::text='' OR strpos(lower(concat_ws(' ',data->>'name',data->>'site',data->>'tenant',data->>'vrf',data->>'cidr',vlan)),lower($2))>0)";
+      const total = Number(
+        (
+          await c.query(
+            "SELECT count(*) AS total FROM nk.networks WHERE " + filter,
+            [domain, q],
+          )
+        ).rows[0].total,
+      );
+      const page = await c.query(
+        "SELECT data FROM nk.networks WHERE " +
+          filter +
+          " ORDER BY seq LIMIT $3 OFFSET $4",
+        [domain, q, limit, start],
+      );
+      return {
+        revision: row.revision,
+        total,
+        next: start + limit < total ? start + limit : null,
+        nets: page.rows.map((r) => r.data),
+      };
+    });
   });
   app.get("/api/plan", async (req) => {
     const user = await authorized(req, "read");
     const { known } = z.object({ known: z.uuid().optional() }).parse(req.query);
-    const row = (
-      await db.query(
-        "SELECT revision,CASE WHEN revision IS DISTINCT FROM $1::uuid THEN plan END AS plan FROM nk.inventory",
-        [known ?? null],
-      )
-    ).rows[0];
-    return { ...row, plan: row.plan && project(user, row.plan) };
+    return transaction(db, async (c) => {
+      const { revision } = (
+        await c.query("SELECT revision FROM nk.inventory FOR SHARE")
+      ).rows[0];
+      return {
+        revision,
+        plan:
+          known === revision
+            ? null
+            : await readRows(
+                c,
+                user.rights.includes("manage") ? null : scope(user),
+              ),
+      };
+    });
   });
   app.get("/api/history", async (req) => {
     const actor = await authorized(req, "read");
@@ -389,6 +438,7 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
       )
     ).rows;
   });
+  const capacity = inventoryLimit(!!sandbox);
   const planLimit = sandbox
     ? 8 * 1024 * 1024
     : Number(process.env.NETKIT_PLAN_BYTES ?? 64 * 1024 * 1024);
@@ -419,10 +469,26 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
         .parse(req.body);
       return transaction(db, async (c) => {
         const actor = await authorized(req, "write", c);
-        const before = (
-          await c.query("SELECT revision,plan FROM nk.inventory FOR UPDATE")
+        const { revision } = (
+          await c.query("SELECT revision FROM nk.inventory FOR UPDATE")
         ).rows[0];
-        if (before.revision !== body.revision) fail(409);
+        if (revision !== body.revision) fail(409);
+        if ("delta" in body) {
+          if (body.delta.upsert.some((n) => !visible(actor, n))) fail(403);
+          try {
+            body.delta.upsert = validate({
+              version: 1,
+              nets: body.delta.upsert,
+            }).nets;
+          } catch {
+            return fail(422);
+          }
+        }
+        const before = {
+          revision,
+          plan:
+            "delta" in body ? await affected(c, body.delta) : await readRows(c),
+        };
         const proposed = (() => {
           try {
             if ("plan" in body) return validate(body.plan);
@@ -462,12 +528,6 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
           }
         })();
         const plan: Plan = { version: 1, nets: updated.nets };
-        if (
-          Buffer.byteLength(
-            JSON.stringify({ revision: before.revision, plan }),
-          ) > planLimit
-        )
-          fail(413);
         await c.query(
           "INSERT INTO nk.history(domain,entry) SELECT item->>'domain',item FROM jsonb_array_elements($1::jsonb) item",
           [JSON.stringify(updated.changes)],
@@ -477,9 +537,10 @@ export async function build(sandbox?: { resetAt: number; release: string }) {
           (n) => !isDeepStrictEqual(old.get(n.id), n),
         );
         for (const n of plan.nets) old.delete(n.id);
+        await writeRows(c, changed, [...old.keys()]);
+        if (!(await withinBudget(c, capacity))) fail(413);
         const { rows } = await c.query(
-          "UPDATE nk.inventory SET plan=$1,revision=gen_random_uuid() RETURNING revision,plan",
-          [plan],
+          "UPDATE nk.inventory SET revision=gen_random_uuid() RETURNING revision",
         );
         await audit(c, actor.id, "inventory.updated", {
           from: before.revision,

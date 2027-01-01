@@ -1,3 +1,4 @@
+import { writeRows } from "./inventory.ts";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -107,7 +108,7 @@ for (;;) {
           "INSERT INTO nk.accounts(provider,subject,label,password,role) VALUES('local',$1,$1,$2,$1)",
           [role, credentials],
         );
-    await c.query("UPDATE nk.inventory SET plan=$1", [validate(example)]);
+    await writeRows(c, validate(example).nets, []);
     await audit(c, "demo", "demo.initialized", {
       accounts: demoAccounts,
       sites: ["Berlin", "Hamburg"],

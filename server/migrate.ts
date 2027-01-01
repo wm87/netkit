@@ -1,3 +1,4 @@
+import { migrateInventory } from "./inventory.ts";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { connection, derive, audit, transaction, required } from "./db.ts";
@@ -30,6 +31,7 @@ export async function migrate(url: string, password: string, admin: string) {
       await c.query(
         await readFile(new URL("./schema.sql", import.meta.url), "utf8"),
       );
+      await migrateInventory(c);
       const { rows } = await c.query(
         "INSERT INTO nk.accounts(provider,subject,label,password,role) VALUES('local','admin','admin',$1,'admin') ON CONFLICT DO NOTHING RETURNING id",
         [await derive(admin)],

@@ -107,6 +107,16 @@ try {
     .locator(".workbar")
     .getByRole("button", { name: "IPAM", exact: true })
     .click();
+  await click("Netzverzeichnis");
+  await expect(page.locator(".net-directory tbody tr")).toHaveCount(3);
+  await page.getByLabel("Netze durchsuchen").fill("Berlin");
+  await click("Suchen");
+  await expect(page.locator(".net-directory tbody tr").first()).toContainText(
+    "Berlin",
+  );
+  const directoryFile = page.waitForEvent("download");
+  await click("Seite als JSON");
+  expect((await directoryFile).suggestedFilename()).toBe("NetKit-page.json");
   await click("Schnittstellen");
   await expect(page.locator(".suite pre").first()).toContainText("ip link add");
   const profile = page.waitForEvent("download");

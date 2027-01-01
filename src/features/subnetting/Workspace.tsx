@@ -10,6 +10,7 @@ export type View =
   | "plan"
   | "tree"
   | "space"
+  | "directory"
   | "inventory"
   | "approvals"
   | "changes"
@@ -54,6 +55,7 @@ export function suiteView(hash: string): View | undefined {
     ["subnetzbaum", "tree"],
     ["space", "space"],
     ["docs", "docs"],
+    ["directory", "directory"],
     ["inventory", "inventory"],
     ["approvals", "approvals"],
     ["changes", "changes"],
@@ -84,6 +86,7 @@ export function Workspace({ view, go }: Pick<Navigation, "view" | "go">) {
       Database,
       [
         ["inventory", t("Bestand", "Inventory")],
+        ["directory", t("Netzverzeichnis", "Network directory")],
         ["approvals", t("Freigaben", "Approvals")],
         ["changes", t("Änderungen", "Changes")],
         ["connectors", t("Schnittstellen", "Connectors")],

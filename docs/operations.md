@@ -177,3 +177,38 @@ Vorher `npm run build` ausführen. Der Test verwendet zwei Browserkontexte sowie
 ## Primärquellen
 
 [GitHub Actions mit PostgreSQL](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers) · [GitHub Hosted Runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners) · [PostgreSQL NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html) · [Microsoft OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) · [S3 Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)
+
+
+## Umstellung auf einzelne Netzdatensätze
+
+1. Plane ein Wartungsfenster. Stoppe Teamserver, Sync-Dienst und alle übrigen Schreibzugriffe. Sichere die ganze Datenbank und den getrennt aufbewahrten Audit-Schlüssel. Prüfe die Wiederherstellung in einer isolierten Datenbank.
+2. Führe die reguläre Migration mit der Eigentümerkonfiguration aus. Sie validiert den alten Plan, schreibt die Netze samt Geräten und Pools in Blöcken von 500 Zeilen und prüft das Ergebnis in derselben Transaktion. Erst nach dem Vergleich wird das bisherige Planfeld geleert und gegen alte Schreibzugriffe gesperrt. Die Revisions-ID bleibt bestehen. Ein Abbruch setzt die Transaktion zurück.
+3. Der einmalige Vergleich benötigt Platz für das bisherige Dokument und die neuen Zeilen. Prüfe den freien Speicher vorab. Nach dem Wechsel enthält `nk.networks` die Einzelnetze und `nk.inventory` die Revision. Die Wiederholung der Migration importiert bereits umgestellte Netze nicht erneut.
+4. Prüfe mit `SELECT count(*) FROM nk.networks;` die Anzahl der Netze. Prüfe Berechtigungen und Stichproben je Mandant, danach den vollständigen Audit-Verlauf. Starte die neue Version und den Sync-Dienst erst mit erfolgreich migrierter Datenbank.
+5. Für einen Rückwechsel zu einer älteren Anwendung alle Prozesse erneut anhalten, den aktuellen Stand sichern und als Datenbankeigentümer `psql -X -v ON_ERROR_STOP=1 -d netkit -f server/legacy-inventory.sql` ausführen. Das Skript rekonstruiert das alte Dokument in einer Transaktion und gleicht die Anzahl vor dem Entfernen der migrierten Einzelzeilen ab. Dies setzt voraus, dass der Bestand noch als einzelnes JSONB-Dokument in die alte Version passt. Erst danach die alte Anwendung starten. Ein reiner Image-Rollback nach der Schemaumstellung reicht nicht.
+
+Bei eigener Installation steuert `NETKIT_PLAN_BYTES` das maximale Volumen einer Schreibanfrage. Das getrennte `NETKIT_INVENTORY_BYTES` begrenzt bei Bedarf die Summe der JSONB-Textgrößen mit einem Zuschlag für die Hülle. Der Wert 0 oder eine fehlende Variable deaktiviert diese zusätzliche Gesamtgrenze. Wähle eine Grenze passend zu Arbeitsspeicher, Datenträger, Reverse-Proxy und Sicherungsverfahren. Setze denselben Wert in der Konfiguration des Sync-Diensts. Die öffentliche Sandbox verwendet ein festes Budget von 8 MiB. Serverseitige Pagination begrenzt die übertragene Datenmenge. Vollständige Sicherungen, Synchronisierung und die Bearbeitung ganzer Pläne benötigen weiterhin Speicher.
+
+## Lokale PostgreSQL-Replikation
+
+Die optionale Compose-Umgebung erzeugt eine **neue** Datenbank und einen asynchronen, nur lesbaren Standby auf demselben Docker-Host. Sie ändert keine vorhandene NetKit-Datenbank. Sie eignet sich für private Tests mit Linux-Containern unter Docker und Compose v2. Server und Standby verwenden je ein eigenes Volume. Die Host-Ports 15497 und 15498 sind nur an 127.0.0.1 gebunden.
+
+```sh
+npm ci
+npm run build
+npm run replica:init
+npm run replica:status
+node --env-file=.private/replica-runtime.env server/start.ts
+```
+
+Öffne anschließend [die lokale Team-App](http://127.0.0.1:4180). Die Ersteinrichtung erzeugt unabhängige Zufallswerte. Das Passwort für `admin` steht lokal als `NK_ADMIN` in `.private/netkit-replica.env`. Diese Datei enthält privilegierte Zugangsdaten. Schütze sie mit Betriebssystemrechten, sichere sie außerhalb des Projekts und gib sie niemals weiter. Der Teamprozess erhält nur `.private/replica-runtime.env`. Für die spätere Verwaltung die vorhandenen Dateien beibehalten.
+
+```sh
+docker compose --env-file .private/netkit-replica.env -f compose.replica.yml stop
+docker compose --env-file .private/netkit-replica.env -f compose.replica.yml up -d --wait
+npm run replica:status
+```
+
+Der Status prüft den Streaming-Zustand und wartet auf die Übernahme eines konkret gemessenen WAL-Standes. Der separate Befehl `npm run replica:test` verwendet ein zufällig benanntes Compose-Projekt und eigene Test-Volumes. Er importiert Beispieldaten und prüft, dass der Standby identische Netze liefert und Schreibzugriffe ablehnt.
+
+Der Standby ersetzt keine Sicherung. Asynchrone Replikation kann hinterherhinken und überträgt auch versehentlich gelöschte Daten. Beide Container teilen die Ausfallrisiken eines Hosts. Es gibt keine automatische Beförderung und keinen automatischen Wechsel des schreibenden Servers. Vor einer manuellen Übernahme muss der alte Primärserver zuverlässig vom Schreibverkehr getrennt sein. Bei einer durch WAL-Verlust unterbrochenen Replikation ist eine neue Basissicherung erforderlich. Die lokalen Zugangsdaten und Netzwerkregeln sind für eine isolierte Testumgebung gedacht. Für getrennte Hosts müssen Transport, Zertifikate, Zugriffsschutz, Ausfallüberwachung und Wiederherstellung separat betrieben werden. [PostgreSQL 18 beschreibt die Einrichtung und Grenzen von Streaming Replication](https://www.postgresql.org/docs/18/warm-standby.html). [Die Basissicherung erstellt pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html).

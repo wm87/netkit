@@ -1,3 +1,4 @@
+import { Directory } from "./features/subnetting/Directory";
 import { DraftVault } from "./features/subnetting/DraftVault";
 import { RangeView } from "./features/subnetting/RangeView";
 import { planRanges } from "./core/subnetting/ranges";
@@ -848,6 +849,7 @@ export function Suite({
           ))}
         </>
       )}
+      {view === "directory" && <Directory local={stored} key={revision} />}
       {view === "inventory" && (
         <section>
           <h2>

@@ -1,3 +1,9 @@
+import {
+  readRows,
+  writeRows,
+  inventoryLimit,
+  withinBudget,
+} from "./inventory.ts";
 import { readFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
@@ -26,8 +32,11 @@ const interval = z.coerce
   .parse(process.env.NETKIT_SYNC_SECONDS ?? 300);
 const db = database();
 async function run(t: Target) {
-  const snapshot = (await db.query("SELECT revision,plan FROM nk.inventory"))
-    .rows[0];
+  const snapshot = await transaction(db, async (c) => {
+    const row = (await c.query("SELECT revision FROM nk.inventory FOR SHARE"))
+      .rows[0];
+    return { revision: row.revision, plan: await readRows(c) };
+  });
   const plan = validate(snapshot.plan);
   const meta = {
     target: t.type,
@@ -65,16 +74,14 @@ async function run(t: Target) {
   if (added.length)
     await transaction(db, async (c) => {
       const result = transition(plan, next, "netkit-sync", true);
-      if (
-        Buffer.byteLength(JSON.stringify(next)) + 100 >
-        Number(process.env.NETKIT_PLAN_BYTES ?? 67108864)
-      )
-        throw Error("Plan exceeds budget");
       const saved = await c.query(
-        "UPDATE nk.inventory SET plan=$1,revision=gen_random_uuid() WHERE revision=$2 RETURNING revision",
-        [next, snapshot.revision],
+        "UPDATE nk.inventory SET revision=gen_random_uuid() WHERE revision=$1 RETURNING revision",
+        [snapshot.revision],
       );
       if (!saved.rowCount) throw Error("Concurrent plan update");
+      await writeRows(c, next.nets.slice(plan.nets.length), []);
+      if (!(await withinBudget(c, inventoryLimit())))
+        throw Error("Inventory exceeds budget");
       await c.query(
         "INSERT INTO nk.history(domain,entry) SELECT item->>'domain',item FROM jsonb_array_elements($1::jsonb) item",
         [JSON.stringify(result.changes)],

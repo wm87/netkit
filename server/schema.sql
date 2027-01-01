@@ -35,10 +35,18 @@ CREATE TABLE IF NOT EXISTS nk.flows(token text PRIMARY KEY, data jsonb NOT NULL,
 CREATE TABLE IF NOT EXISTS nk.inventory(
  singleton boolean PRIMARY KEY CHECK(singleton), revision uuid NOT NULL DEFAULT gen_random_uuid(),plan jsonb NOT NULL
 );
-INSERT INTO nk.inventory(singleton,plan) VALUES(true,'{"version":1,"nets":[]}') ON CONFLICT DO NOTHING;
-INSERT INTO nk.history(domain,entry)
- SELECT 'legacy', item FROM nk.inventory CROSS JOIN LATERAL jsonb_array_elements(plan->'changes') item;
-UPDATE nk.inventory SET plan=plan-'changes' WHERE plan ? 'changes';
+ALTER TABLE nk.inventory ALTER COLUMN plan DROP NOT NULL;
+INSERT INTO nk.inventory(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS nk.networks(
+ id text PRIMARY KEY, seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+ domain text NOT NULL, prefix cidr NOT NULL, site_key text NOT NULL,
+ vlan text NOT NULL, data jsonb NOT NULL,
+ CHECK (data->>'id'=id), CHECK ((data->>'cidr')::cidr=prefix)
+);
+CREATE INDEX IF NOT EXISTS network_scope_page ON nk.networks(domain,seq);
+CREATE INDEX IF NOT EXISTS network_overlap ON nk.networks USING gist(prefix inet_ops);
+CREATE INDEX IF NOT EXISTS network_vlan ON nk.networks(domain,site_key,vlan) WHERE vlan<>'';
+GRANT SELECT, INSERT, UPDATE, DELETE ON nk.networks TO netkit_runtime;
 CREATE TABLE IF NOT EXISTS nk.audit(
  seq bigint PRIMARY KEY, body text NOT NULL, signature text NOT NULL UNIQUE
 );

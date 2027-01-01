@@ -8,6 +8,9 @@
   },
   "scripts": {
     "bench:range": "node --max-old-space-size=64 scripts/bench-range.js",
+    "replica:init": "node scripts/replica.js init",
+    "replica:status": "node scripts/replica.js status",
+    "replica:test": "node scripts/replica.js test",
     "range": "node scripts/range.js",
     "team:sync": "node --env-file-if-exists=.private/team.env --env-file-if-exists=.private/sync.env server/sync.ts",
     "team:init": "node server/setup.ts",
@@ -33,7 +36,7 @@
     "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.1",
-    "@fastify/static": "^11.0.0",
+    "@fastify/send": "^4.2.1",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource/jetbrains-mono": "^6.0.1",
     "dejavu-fonts-ttf": "^2.37.3",

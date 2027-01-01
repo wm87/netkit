@@ -1,0 +1,41 @@
+name: netkit-replica
+services:
+  primary:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: netkit
+      POSTGRES_PASSWORD: ${NK_DB_OWNER:?Initialize replica credentials}
+      NK_REPL_PASSWORD: ${NK_REPL_PASSWORD:?Initialize replica credentials}
+    volumes:
+      - primary:/var/lib/postgresql
+      - ./scripts/replica-init.sh:/docker-entrypoint-initdb.d/10-replica.sh:ro
+    ports:
+      - "127.0.0.1:${NK_PRIMARY_PORT:-15497}:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "netkit"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+  standby:
+    image: postgres:18-alpine
+    depends_on:
+      primary:
+        condition: service_healthy
+    environment:
+      NK_REPL_PASSWORD: ${NK_REPL_PASSWORD:?Initialize replica credentials}
+    entrypoint: ["sh", "/opt/replica-start.sh"]
+    volumes:
+      - standby:/var/lib/postgresql
+      - ./scripts/replica-start.sh:/opt/replica-start.sh:ro
+    ports:
+      - "127.0.0.1:${NK_STANDBY_PORT:-15498}:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "netkit"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+volumes:
+  primary:
+  standby:

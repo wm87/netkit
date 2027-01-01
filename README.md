@@ -154,7 +154,7 @@ Mandant und VRF definieren den Adressraum für die standortübergreifende Prüfu
 | Große IPv6-Bereiche testen | IPv6, `::/0`, Modus **Anzahl Netze**, Anzahl `340282366920938463463374607431768211456`, Startnummer `340282366920938463463374607431768211456` und leere VLAN-ID wählen. Die Vorschau liefert genau das letzte /128. Die Startnummer minus eins verschiebt den Beginn der Suche um entsprechend viele Blockgrößen. Freie Lücken und die Vergabestrategie bestimmen die tatsächliche Zuweisung. |
 | Defragmentierung anwenden | Basisnetz und Kontext wählen, ohne offenen Entwurf **Bestand defragmentieren** aufklappen. Bei größerer zusammenhängender Lücke die Liste prüfen und **Verschiebungen übernehmen** bestätigen. Lokal oder als Administrator werden alle betroffenen IPAM-Einträge gemeinsam gespeichert. Externe Geräte bleiben unverändert. |
 | Team-Historie | Die Tabelle `nk.history` speichert Änderungen getrennt vom Plan. Der Endpunkt `GET /api/history?before=<seq>` paginiert nach absteigender Sequenz. Alte Einträge ohne eindeutigen Kontext sieht nur die Administration. Die separate Audit-Kette enthält die Ereignisse. Audit-Leser ohne Verwaltungsrecht erhalten Ereignistyp, Zeitpunkt und Sequenz ohne vertrauliche Nutzdaten. |
-| Datenvolumen | Die öffentliche Team-Demo erlaubt 8 MiB für Plan und Anfrage, der reguläre Server standardmäßig 64 MiB über `NETKIT_PLAN_BYTES`. Die Obergrenze schützt den gemeinsamen Speicher. Der JSON-Dateiimport prüft 128 MiB. Browser, Datenbank und Reverse-Proxy können die tatsächlich verarbeitbare Größe zusätzlich begrenzen. |
+| Datenvolumen | Die öffentlichen Team-Demos prüfen Anfragen bis 8 MiB und den Bestand gegen ein eigenes 8-MiB-Budget. Bei eigener Installation begrenzt `NETKIT_PLAN_BYTES` die Anfrage (Standard 64 MiB). Das optionale `NETKIT_INVENTORY_BYTES` begrenzt separat den Gesamtbestand. Ohne gesetzten Wert erzwingt die Anwendung dort keine feste Gesamtgröße. JSON- und NKD-Dateiimporte im Browser bleiben auf 128 MiB je Datei begrenzt. |
 | NetBox und phpIPAM | Der lokale Dienst kann Präfixe als Anträge einlesen, freigegebene Präfixe anlegen und eigene Beschreibungen aktualisieren. Die Betriebsart `--watch` wiederholt den Abgleich. Fremde Einträge und Löschungen bleiben der manuellen Prüfung vorbehalten. |
 | VRF und IPv6-PD | **Schnittstellen** zeigt Linux-VRF-Kommandos und Kea-Reservierungen für freigegebene Präfixe mit DUID. Den optionalen Worker auf einem eigenen Testsystem konfigurieren. Der Browser enthält keine Zugangsdaten zu externen Diensten. |
 
@@ -306,6 +306,10 @@ flowchart TB
     History --> PG
     API --> Plan["Zod und fachliche Prüfungen"]
     Plan -->|Transaktion| PG[("PostgreSQL 18")]
+    API --> Directory["Netzverzeichnis · SQL-Suche und Seiten"]
+    Directory --> PG
+    PG --> Rows["nk.networks · eine Zeile je Netz"]
+    PG -.->|Optional auf eigenem Host| Replica[("PostgreSQL-Standby · nur lesbar")]
     Auth --> PG
     PG -->|LISTEN / NOTIFY| API
   end
@@ -336,7 +340,7 @@ sequenceDiagram
     alt Revision aktuell
         API->>DB: Bestand, neue Revision, Audit und NOTIFY
         DB-->>API: Commit
-        API-->>A: 200 und neuer Bestand
+        API-->>A: 200 und Revision, bei Vollersatz auch Bestand
         API-->>B: Aktualisierungsimpuls per SSE
         B->>API: GET /api/plan mit bekannter Revision
         API-->>B: Neue Revision und geänderte Daten
@@ -348,7 +352,7 @@ sequenceDiagram
 
 - **Konsistenz** – Der Server validiert die eingereichte Ansicht, behält ausgeblendete Bereiche bei und vergleicht seine Revisions-ID unter einer Zeilensperre. Bei einem Konflikt liefert er HTTP 409. Eingaben sichern, den aktuellen Stand laden und die Änderung erneut prüfen.
 - **Live-Aktualisierung** – Nach dem Commit sendet PostgreSQL eine Benachrichtigung. Der Browser erhält einen Aktualisierungsimpuls und lädt die berechtigte Ansicht neu. Beim Bearbeiten pausiert das automatische Nachladen.
-- **Datenmodell** – Die Netzplanung liegt als versioniertes JSONB-Dokument vor. Alle Standorte teilen sich eine Revision. Auch unabhängige Änderungen können daher kollidieren. Die Lösung ist für einen gemeinsamen Bestand ausgelegt. Standortnamen sind keine Zugriffsgrenzen.
+- **Datenmodell** – PostgreSQL speichert jedes Netz in einer eigenen Zeile mit indiziertem CIDR, Mandant und VRF, Standort und VLAN. Hosts und Pools gehören zum JSONB-Datensatz des jeweiligen Netzes. Alle Standorte teilen sich eine Revisions-ID. Gleichzeitige Änderungen an verschiedenen Standorten können daher kollidieren. Standortnamen sind keine Zugriffsgrenzen.
 - **Datenschutz** – Berechnungen und Berichtserstellung laufen im Browser. Bestandsdaten und Kontoverwaltung verwenden im Teammodus die Server-API. Sicherungen, Berichte und Audit-Details können vertrauliche Infrastrukturdaten enthalten.
 - **Einsatzgrenze** – NetKit liest keine aktiven DHCP-Leases aus. Nur der separat gestartete Worker mit expliziter Schreibfreigabe kann externe Systeme ändern. Tests mit simulierten Antworten ersetzen keine Abnahme am Zielsystem. Es liegt keine unabhängige Sicherheits-, Last- oder Compliance-Zertifizierung vor.
 
@@ -361,17 +365,27 @@ sequenceDiagram
 | Rechenverlauf | Die letzten 30 bestätigten Eingaben im aktuellen Tab bis zum Neuladen |
 | Sprache | Browserprofil, bleibt nach einem Neustart erhalten |
 | Einzelplatzbestand | IndexedDB des jeweiligen Ursprungs |
-| Teamplanung | PostgreSQL-Tabelle `nk.inventory` mit Revisions-ID und JSONB-Dokument |
+| Teamplanung | `nk.networks` enthält eine Zeile pro Netz, `nk.inventory` verwaltet die Revision. |
 | Identitäten und Rechte | `nk.accounts` und `nk.permissions` |
 | Sitzungen und SSO | `nk.sessions` mit gehashten Sitzungsschlüsseln und `nk.flows` mit kurzlebigen Anmeldevorgängen |
 | Audit und Archivnachweise | `nk.audit` und `nk.archive`, optional mit externer Objektversion |
+
+### Netzverzeichnis und große Bestände
+
+[Netzverzeichnis lokal ausprobieren](https://wm87.github.io/netkit-demo/#suite/directory) · [Hostless mit SQL-Suche](https://wm87-netkit-team.hostless.app/#suite/directory) · [Render mit SQL-Suche](https://wm87-netkit-team.onrender.com/#suite/directory)
+
+Öffne **Subnetting Suite → IPAM → Netzverzeichnis**. Nutze in der Team-Demo zum Lesen das Konto **viewer**. Bei direktem Einstieg lädt die Teamversion ausschließlich die aktuelle Seite. Suche beispielsweise nach `Berlin` und stelle die Seitengröße zwischen 25 und 500 ein. Der Filter gilt auch für den Export. **Seite als JSON** lädt die angezeigten Netze herunter. Bei nativem Dateidialog steht **Alle Treffer als JSON** zur Verfügung. Dieser Export schreibt je 500 Treffer und bricht bei einem Revisionswechsel ab. Browserdateien enthalten unverschlüsselte Geräte- und Pooldaten.
+
+**Bestehende Installationen vor dem Upgrade sichern.** Die Datenbankmigration stellt die Speicherung um. Vorher Teamserver und Sync-Dienst stoppen, die Sicherung prüfen und den [Migrations- und Rückkehrplan](docs/operations.md#umstellung-auf-einzelne-netzdatensätze) lesen.
+
+**Optionaler Standby für eigene Installationen** – [Einrichtung und Betriebsgrenzen](docs/operations.md#lokale-postgresql-replikation). `npm run replica:test` startet zwei isolierte PostgreSQL-18-Container, prüft die Übertragung von Beispieldaten sowie die Schreibsperre und entfernt anschließend die temporäre Testumgebung. Die beiden öffentlichen Live-Demos bleiben getrennte, regelmäßig zurückgesetzte Testbestände.
 
 ### Team-API für größere Bestände
 
 - `GET /api/networks?limit=100` liefert die für den Benutzer sichtbaren Netze sowie `total`, `next` und `revision`. Je Anfrage sind 1 bis 500 Einträge möglich. Nutze für Folgeseiten `start=` mit dem Wert von `next` und dieselbe `revision`. Bei HTTP 409 die Serie erneut beginnen, damit keine Seiten unterschiedlicher Bestände vermischt werden.
 - `PUT /api/plan` akzeptiert den vollständigen Plan oder ein Objekt mit `revision` und `delta`. Das Delta enthält `upsert` mit vollständigen neuen oder geänderten Netzen und `remove` mit zu entfernenden IDs. Die App vergleicht normalisierte Einträge und verwendet bei kleinen Änderungen die kürzere Anfrage. Beide Varianten durchlaufen serverseitig die Rechteprüfung, Konfliktprüfung, Freigaberegeln und Audit-Protokollierung.
 - Der Server überprüft die Revision unter einer PostgreSQL-Zeilensperre. Bei einem Konflikt erhält der Client HTTP 409. Es erfolgt kein automatisches Überschreiben des fremden Stands.
-- Die Seiten-API begrenzt die übertragene Antwort. Die Datenbank hält aktuell den Gesamtbestand als JSONB-Dokument. Die Web-App lädt weiterhin den sichtbaren Bestand zur Bearbeitung. Die Größenlimits für den gespeicherten Bestand bleiben zum Schutz der kostenlosen Server wirksam.
+- PostgreSQL filtert und paginiert direkt in `nk.networks`. `q` sucht in Netz, Name, Standort, Mandant, VRF und VLAN. Nur die angeforderte Seite wird an den Serverprozess und den Browser zurückgegeben. Änderungen per Delta laden betroffene IDs, überlappende Präfixe und mögliche VLAN-Konflikte. Eine Volländerung und die erweiterte interaktive Planung verarbeiten weiterhin den jeweiligen vollständigen Bestand.
 
 Der [Integrationstest](server/integration.ts) verwendet isolierte Testdaten und mehrere angemeldete Sitzungen. Er prüft 24 parallele Seitenabrufe und sechs konkurrierende Schreibversuche auf derselben Revision. Genau eine Änderung darf angenommen werden. Diese Prüfung ist keine Messung der garantierten Benutzerzahl oder Latenz der öffentlichen Dienste.
 
@@ -450,6 +464,9 @@ Der Veröffentlichungsjob übernimmt ausschließlich die freigegebenen statische
 | `npm run build` | Frontend, PWA, Icons und Offline-Cache erzeugen |
 | `npm run check` | Lint, Typprüfung, Rechentests, Build und Browser-Tests |
 | `npm run team:test` | Integrationstest mit separater PostgreSQL-Testinstanz |
+| `npm run replica:test` | Temporäres PostgreSQL-Paar mit Replikations- und Schreibschutztest |
+| `npm run replica:init` | Neues lokales Datenbankpaar mit separaten Zugangsdaten einrichten |
+| `npm run replica:status` | Replikationsstand und Lesemodus prüfen |
 | `npm run team:verify` | Audit-Kette und konfiguriertes Archiv prüfen |
 
 Windows verwendet für die Browser-Tests Edge. Unter Linux und macOS vorab `npx playwright install chromium` ausführen. Für lokale Teamtests die [separate Testinstanz](docs/operations.md#integrationstests) einrichten. Tests erzeugen Konten und Daten.
