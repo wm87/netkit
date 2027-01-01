@@ -506,13 +506,11 @@ test("Network directory direct link is usable on mobile without horizontal page 
     cidr: "2001:db8::/64",
   };
   const upload = async (content) => {
-    await file
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "test.ndjson",
-        mimeType: "application/x-ndjson",
-        buffer: Buffer.from(content),
-      });
+    await file.locator("input[type=file]").setInputFiles({
+      name: "test.ndjson",
+      mimeType: "application/x-ndjson",
+      buffer: Buffer.from(content),
+    });
     await file.locator("button").first().click();
   };
   await upload((JSON.stringify(record) + "\r\n").repeat(301));
@@ -521,4 +519,34 @@ test("Network directory direct link is usable on mobile without horizontal page 
   await upload(JSON.stringify(record) + "\n{");
   await expect(file).toContainText("NDJSON · 2");
   await expect(file.locator("li")).toHaveCount(0);
+});
+
+test("Profile and commercial terms follow the UI language", async ({
+  page,
+}) => {
+  await page.goto(server.resolvedUrls.local[0]);
+  const footer = page.locator("footer.license");
+  await expect(footer).toContainText(
+    "kostenpflichtigen, schriftlich vereinbarten Lizenz",
+  );
+  for (const link of [
+    footer.locator(".author-link"),
+    page.locator("aside .author-link"),
+  ]) {
+    await expect(link).toHaveAttribute("href", "https://github.com/wm87");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link).toHaveAttribute("target", "_blank");
+  }
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByLabel("Navigation umschalten").click();
+  await expect(page.locator("aside .author-link")).toBeVisible();
+  expect(
+    await page.locator("aside .logo").evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await page.locator("aside .logo button").click();
+  await page.locator("header .lang").click();
+  await expect(footer).toContainText("separate paid license");
+  await expect(footer.locator(".author-link")).toHaveAccessibleName(
+    /GitHub profile/,
+  );
 });

@@ -1,3 +1,4 @@
+import { LicenseNotice } from "./Credits";
 import {
   createContext,
   useState,
@@ -302,12 +303,7 @@ export function TeamGate({ children }: { children: ReactNode }) {
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <a href="/license.txt" target="_blank" rel="noopener noreferrer">
-          {t(
-            "Nur für private Tests · Keine kommerzielle Nutzung",
-            "Private testing only · No commercial use",
-          )}
-        </a>
+        <LicenseNotice />
       </section>
     </div>
   );

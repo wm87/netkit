@@ -1,7 +1,7 @@
 # NetKit
 
 > [!IMPORTANT]
-> **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle, berufliche, organisatorische und produktive Nutzung sind untersagt. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
+> **Ausschließlich für private, nichtkommerzielle Tests durch Privatpersonen.** Kommerzielle Nutzung erfordert eine separate, kostenpflichtige und schriftlich vereinbarte Lizenz. [GitHub-Profil von wm87](https://github.com/wm87). Die private Testlizenz erlaubt keine berufliche, organisatorische oder produktive Nutzung. Das gilt auch für die Live-Demo und kostenlose Evaluierungen im Auftrag Dritter. [Vollständige Lizenz](LICENSE)
 
 [![Einzelplatz-Demo öffnen](https://img.shields.io/badge/Einzelplatz-Demo-6054ea?style=for-the-badge)](https://wm87.github.io/netkit-demo/)
 [![Team-Demo öffnen](https://img.shields.io/badge/Team--Demo-Vier_Rollen-00796B?style=for-the-badge)](https://wm87.github.io/netkit-demo/#team)

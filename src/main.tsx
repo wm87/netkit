@@ -1,3 +1,4 @@
+import { LicenseNotice, Profile } from "./Credits";
 import { Directory } from "./features/subnetting/Directory";
 import { RangeView } from "./features/subnetting/RangeView";
 import { equalRange } from "./core/subnetting/ranges";
@@ -614,6 +615,7 @@ function App() {
         <div className="logo">
           <Layers />
           NetKit
+          <Profile />
           <Btn
             label={t("Menü schließen", "Close menu")}
             run={() => open(false)}
@@ -1029,16 +1031,7 @@ function App() {
             </>
           )}
           <footer className="license">
-            <a
-              href={import.meta.env.BASE_URL + "license.txt"}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t(
-                "Nur für private Tests · Keine kommerzielle Nutzung",
-                "Private testing only · No commercial use",
-              )}
-            </a>
+            <LicenseNotice />
             {import.meta.env.PROD && (
               <>
                 <a

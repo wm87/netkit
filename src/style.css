@@ -758,3 +758,99 @@ strong {
   font-size: 16px;
   line-height: 1.55;
 }
+
+.usage-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 12px 24px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.55;
+}
+.gate .usage-notice {
+  margin-top: 20px;
+}
+.usage-notice > div {
+  flex: 1 1 370px;
+}
+.usage-notice > div a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-weight: 650;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.usage-notice > div svg {
+  color: var(--green);
+  width: 17px;
+}
+.usage-notice span {
+  display: block;
+}
+.app .author-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--brand);
+  font:
+    650 13px/1.5 Inter,
+    sans-serif;
+  text-decoration: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.app .author-link svg {
+  width: 16px;
+  height: 16px;
+}
+aside .logo {
+  display: grid;
+  grid-template-columns: 35px 1fr auto;
+  gap: 0 9px;
+  padding-inline: 8px;
+}
+aside .logo > svg {
+  grid-row: 1 / 3;
+}
+aside .logo .author-link {
+  grid-area: 2 / 2;
+  justify-self: start;
+  font-size: 11px;
+  color: #c1bbff;
+  background: transparent;
+  padding: 3px 0;
+  gap: 3px;
+}
+aside .logo .author-link svg {
+  width: 13px;
+  height: 13px;
+}
+aside .logo button {
+  grid-area: 1 / 3 / 3;
+  width: 28px;
+}
+.usage-notice .author-link:hover {
+  background: #5646d8;
+  color: white;
+}
+aside .logo .author-link:hover {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1000px) {
+  .menu aside {
+    width: min(250px, 100vw);
+  }
+}
