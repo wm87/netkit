@@ -15,10 +15,28 @@ export type View =
   | "changes"
   | "connectors"
   | "docs";
-export type Handoff = { stage: (base: string, blocks: Rows) => void };
+import type { Config, design } from "../../subnets";
+export type Continuation = {
+  base: string;
+  prefix: number;
+  next: bigint;
+  total: bigint;
+};
+export type DraftCache = {
+  original?: Config;
+  config: Config;
+  preview?: ReturnType<typeof design>;
+  transferred: boolean;
+  dirty: boolean;
+  continuation?: Continuation;
+};
+export type Handoff = {
+  stage: (base: string, blocks: Rows, more?: Continuation) => void;
+};
 export type Navigation = {
   view: View;
   go: (v: View) => void;
+  cache: RefObject<DraftCache | null>;
   handoff: RefObject<Handoff | null>;
   inventory: () => void;
 };

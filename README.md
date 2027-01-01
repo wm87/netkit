@@ -36,13 +36,21 @@ Die Seitenleiste hat 14 Einträge. Subnetzplaner, VLSM-Rechner und Subnetzbaum s
 
 | Arbeitsbereich | Funktionen und direkter Einstieg |
 |---|---|
-| Berechnung | [Subnetzplaner (FLSM)](https://wm87.github.io/netkit-demo/#suite/flsm) teilt IPv4- und IPv6-Netze in gleich große Blöcke. Ab Startnummer 1 lassen sich jeweils bis zu 256 Ergebnisse durchblättern. Der [VLSM-Rechner](https://wm87.github.io/netkit-demo/#suite/vlsm) verteilt IPv4-Hostbedarfe absteigend nach Größe. |
-| Planung | [Dual Stack](https://wm87.github.io/netkit-demo/#suite) kombiniert Bedarf, Reserven und Vergabestrategien mit dem Bestand. Für variable IPv6-Präfixe **Hierarchie & VLSM** auswählen. |
-| Visualisierung | Im [Subnetzbaum](https://wm87.github.io/netkit-demo/#suite/tree) Netze teilen, wieder vereinen oder Schritte rückgängig machen. In [Adressraum & Simulation](https://wm87.github.io/netkit-demo/#suite/space) freie Bereiche untersuchen und Entwürfe verschieben. |
+| Berechnung | [Subnetzplaner (FLSM)](https://wm87.github.io/netkit-demo/#suite/flsm) teilt IPv4- und IPv6-Netze in gleich große Blöcke. Ab Startnummer 1 lassen sich jeweils bis zu 256 Ergebnisse durchblättern. Der [VLSM-Rechner](https://wm87.github.io/netkit-demo/#suite/vlsm) verteilt IPv4- und IPv6-Bedarfe nach Blockgröße. Hostzahlen und feste Präfixe dürfen innerhalb einer Adressfamilie kombiniert werden. |
+| Planung | [Dual Stack](https://wm87.github.io/netkit-demo/#suite) kombiniert Bedarf, Reserven und Vergabestrategien mit dem Bestand. Für standortübergreifende IPv6-Planung **Hierarchie & VLSM** auswählen. |
+| Visualisierung | Im [Subnetzbaum](https://wm87.github.io/netkit-demo/#suite/tree) Netze teilen, wieder vereinen oder bis zu 50 Änderungen rückgängig machen und wiederholen. In [Adressraum & Simulation](https://wm87.github.io/netkit-demo/#suite/space) freie Bereiche untersuchen und Entwürfe verschieben. |
 | IPAM | [Bestand](https://wm87.github.io/netkit-demo/#suite/inventory), [Freigaben](https://wm87.github.io/netkit-demo/#suite/approvals), [Änderungen](https://wm87.github.io/netkit-demo/#suite/changes) und [Schnittstellen](https://wm87.github.io/netkit-demo/#suite/connectors) öffnen. Die zentrale IPAM-Verwaltung bleibt auch direkt über die Seitenleiste erreichbar. |
 | Dokumentation | Unter [Tabelle & Export](https://wm87.github.io/netkit-demo/#suite/docs) zwischen Entwurf und Bestand wählen, filtern und Berichte erzeugen. |
 
 **Beispiel für die Übergabe** – Gib im VLSM-Rechner `192.168.0.0/24` und `2,1,100` ein. Wähle **Berechnen → In Planung übernehmen → Dokumentation**. Die Tabelle enthält `192.168.0.0/25`, `192.168.0.128/31` und `192.168.0.130/32`. Dieselbe Übergabe verwendet bei FLSM die sichtbare Seite und beim Baum alle aktuellen Blätter. Ein bestehender Entwurf wird erst nach Bestätigung ersetzt. Die Übernahme allein ändert den Bestand nicht. **Plan berechnen** vergibt die Adressen neu. Exportiere den Entwurf vorher, wenn du die genaue Aufteilung behalten möchtest.
+
+### Vom Rechner zum Baum und zurück in die Planung
+
+**[IPv6-VLSM ausprobieren](https://wm87.github.io/netkit-demo/#suite/vlsm)** – Wähle `2001:db8::/48` und gib `/64, 2, 1` ein. **Berechnen → Subnetzbaum öffnen** zeigt die zugeteilten Blöcke `2001:db8::/64`, `2001:db8:0:1::/127` und `2001:db8:0:1::2/128` an ihren tatsächlichen Positionen. Mit **Frei · aufnehmen** beziehst du gezielt eine Lücke ein. Die übrigen Lücken bleiben beim Export und der Übernahme in die Planung frei. **Rückgängig** und **Wiederholen** funktionieren auch nach dem Vereinen von Teilnetzen.
+
+**Große Berechnungen** – Bei `10.0.0.0/15` mit Zielpräfix `24` entstehen 512 Netze. Übernimm die erste Seite in die Planung und wähle **FLSM anhängen ab Nr. 257**. Unter **Dokumentation → JSON** stehen anschließend alle 512 Netze in einer Datei. Bei der erweiterten Planung fügt **Bereich anhängen** bis zu 4.096 weitere Blöcke je Familie zum Entwurf hinzu. Die Vergabe berücksichtigt die vorherigen Blöcke. Der Browser hält die übernommenen Netze im Arbeitsspeicher. Die Kurzvorschau zeigt bis zu 100 Einträge, die Tabelle unter Dokumentation umfasst den gesamten Entwurf.
+
+**Entwürfe schützen** – Der Entwurf bleibt beim Wechsel zu einem anderen Werkzeug im selben Tab erhalten. Eine Änderung der Eingaben sperrt die Freigabe, bis du erfolgreich neu berechnest oder **Eingaben zurücksetzen** wählst. Ein gescheiterter Rechenversuch ersetzt die Vorschau nicht. Sichere ungespeicherte Netze vor Neuladen, Abmeldung oder Demo-Reset über **Dokumentation → JSON**. Die Datei lässt sich in der Planung wieder importieren. Sie enthält die Netzdaten, keinen Verlauf der Bearbeitungsschritte. Ein Entwurf ist erst nach der Übernahme ins IPAM für andere Benutzer sichtbar.
 
 ### Erweiterte Planung
 
@@ -68,7 +76,7 @@ Transit;/31;/127;Campus;B;1;102
 Loopback;/32;/128;Campus;B;1;103
 ```
 
-`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite berechnet die Gesamtzahl mit BigInt. Ab der frei wählbaren Startnummer (erste Nummer 1) erzeugt sie je Familie ein Fenster von bis zu 4.096 Einträgen. Die Startnummer für weitere Bereiche wechseln. Jedes Fenster vor dem Wechsel speichern oder exportieren. Bei mehr als 4.094 VLANs die erste VLAN-ID leeren oder die Planung auf mehrere Standorte aufteilen. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
+`64x16` verlangt Platz für 16 /64-Netze und ergibt ohne Reserve ein /60. `h120` oder `120` bezeichnet Hosts, `b8` acht Hostbits und `n24` beziehungsweise `/24` die Präfixlänge. Die Suite berechnet die Gesamtzahl mit BigInt. Ab der frei wählbaren Startnummer (erste Nummer 1) erzeugt sie je Familie ein Fenster von bis zu 4.096 Einträgen. Wähle **Bereich anhängen**, um weitere Fenster im selben Entwurf zu sammeln. Sichere den Entwurf vor einer neuen, unabhängigen Berechnung. Bei mehr als 4.094 VLANs die erste VLAN-ID leeren oder die Planung auf mehrere Standorte aufteilen. Im Modus **Anzahl Netze** ist die Anzahl einschließlich Wachstum maßgeblich. Bei drei benötigten Netzen bleiben vier gleich große Blöcke möglich, drei werden eingeplant.
 
 ### Freigabe und Grenzen des Datenmodells
 
@@ -216,6 +224,8 @@ flowchart TB
     Quick --> Core["Gemeinsamer IPv4/IPv6-Kern · Präfixe · freie Intervalle"]
     Suite --> Core
     Quick -->|CIDR-Übernahme| Review
+    Review --> Draft["Entwurf im Arbeitsspeicher · Eingaben zurücksetzen · Bereiche anhängen"]
+    Draft --> Reports
     Core --> Review
     Suite --> Review["Vorschau · Konflikte · Freigabe"]
     Review --> PlanCheck["Planvalidierung · Revision · Änderungshistorie"]

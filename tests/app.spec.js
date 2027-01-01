@@ -254,3 +254,89 @@ for (const width of [1440, 390])
     );
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
   });
+
+test("IPv6 VLSM to exact tree, undo and redo, safe draft and return from IPAM", async ({
+  page,
+}) => {
+  await page.goto(server.resolvedUrls.local[0] + "#suite/vlsm");
+  const main = page.locator("main");
+  const click = (name) =>
+    main
+      .getByRole("button", { name, exact: true })
+      .first()
+      .click({ timeout: 5000 });
+  await main.getByLabel("IPv4-/IPv6-Netz").fill("2001:db8::/48");
+  await main.getByLabel(/Hosts je Netz/).fill("/64,2,1");
+  await click("Berechnen");
+  await click("Subnetzbaum öffnen");
+  await expect(main.getByText("3 Teilnetze", { exact: true })).toBeVisible();
+  await click("Frei · aufnehmen");
+  await expect(main.getByText("4 Teilnetze", { exact: true })).toBeVisible();
+  await click("Rückgängig");
+  await click("Wiederholen");
+  await click("Rückgängig");
+  await click("In Planung übernehmen");
+  await main.getByLabel("IPv6-Basisnetz").fill("invalid");
+  await expect(
+    main.getByRole("button", { name: "Direkt freigeben" }),
+  ).toBeDisabled();
+  page.once("dialog", (d) => d.accept());
+  await click("Plan berechnen");
+  await click("Eingaben zurücksetzen");
+  await page
+    .locator("nav")
+    .getByRole("button", { name: "IPAM", exact: true })
+    .click();
+  await page
+    .locator("nav")
+    .getByRole("button", { name: "Subnetting Suite" })
+    .click();
+  await click("Dokumentation");
+  await expect(main.locator("tbody tr")).toHaveCount(3);
+  await expect(main.locator("tbody")).toContainText("2001:db8:0:1::2/128");
+});
+test("Append consecutive FLSM pages to one export", async ({ page }) => {
+  await page.goto(server.resolvedUrls.local[0] + "#suite/flsm");
+  const main = page.locator("main");
+  const click = (name) =>
+    main.getByRole("button", { name, exact: true }).first().click();
+  await main.getByRole("textbox", { name: "Ausgangsnetz" }).fill("10.0.0.0/15");
+  await click("Berechnen");
+  await click("In Planung übernehmen");
+  await main.getByRole("button", { name: /FLSM anhängen/ }).click();
+  await expect(main.getByText(/Vorschau · 512/)).toBeVisible();
+  await click("Dokumentation");
+  const file = page.waitForEvent("download");
+  await click("JSON");
+  const stream = await (await file).createReadStream();
+  let json = "";
+  for await (const chunk of stream) json += chunk.toString();
+  const { nets } = JSON.parse(json);
+  expect(nets).toHaveLength(512);
+  expect(nets[511].cidr).toBe("10.1.255.0/24");
+});
+
+test("Plan continuation includes previous allocations beyond 4096", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.goto(server.resolvedUrls.local[0] + "#suite");
+  const main = page.locator("main");
+  await main.getByLabel(/^IP-Version/).selectOption("IPv4");
+  await main.getByLabel("IPv4-Basisnetz").fill("10.0.0.0/8");
+  await main.getByLabel("Erste VLAN-ID").fill("");
+  await main.getByLabel("Wiederholungen").fill("4097");
+  await main.getByRole("button", { name: "Plan berechnen" }).click();
+  await main
+    .getByRole("button", { name: /Bereich anhängen ab Nr. 4097/ })
+    .click();
+  await expect(main.getByText(/Vorschau · 4097/)).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(
+    main.getByRole("button", { name: /Bereich anhängen/ }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: "Direkt freigeben" }),
+  ).toBeEnabled();
+});

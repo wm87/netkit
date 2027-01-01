@@ -43,11 +43,12 @@ import {
   Cable,
 } from "lucide-react";
 import { language, english, t } from "./language";
-import { Tree } from "./features/subnetting/SubnetTree";
+import { Tree, type TreeHandle } from "./features/subnetting/SubnetTree";
 import {
   Workspace,
   suiteView,
   type Handoff,
+  type DraftCache,
   type Navigation,
   type View,
 } from "./features/subnetting/Workspace";
@@ -97,14 +98,14 @@ function catalogue() {
       t("VLSM-Rechner", "VLSM calculator"),
       Boxes,
       t(
-        "Plane IPv4-Teilnetze nach Hostbedarf. Zwei Hosts nutzen /31 für Punkt-zu-Punkt, ein Host /32.",
-        "Plan IPv4 subnets by host count. Two hosts use /31 point-to-point, a single host /32.",
+        "IPv4 oder IPv6 nach Hostbedarf und festen Präfixen aufteilen, z. B. 100, 2, /28 oder /64, /80, 2.",
+        "Split IPv4 or IPv6 by host counts and prefixes, e.g. 100, 2, /28 or /64, /80, 2.",
       ),
       [
-        t("IPv4-Netz", "IPv4 network"),
+        t("IPv4-/IPv6-Netz", "IPv4/IPv6 network"),
         t(
-          "Hosts je Netz, durch Komma getrennt",
-          "Hosts per subnet, comma-separated",
+          "Hosts je Netz oder /Präfix, durch Komma getrennt",
+          "Hosts per subnet or /prefix, comma-separated",
         ),
       ],
       ["192.168.0.0/24", "100, 50, 20, 10"],
@@ -434,7 +435,19 @@ function App() {
   const tools = catalogue();
   const custom = (entryId: number) =>
     entryId === 16 || (entryId >= 9 && entryId <= 12);
-  const [treeBase, selectBase] = useState("192.168.1.0/24");
+  const tree = useRef<TreeHandle | null>(null);
+  const cache = useRef<DraftCache | null>(null);
+  useEffect(() => {
+    if (team || demo) return;
+    const protect = (event: BeforeUnloadEvent) => {
+      if (cache.current?.preview?.result.length) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    window.addEventListener("beforeunload", protect);
+    return () => window.removeEventListener("beforeunload", protect);
+  }, []);
   const handoff = useRef<Handoff | null>(null);
   const account = useAccount();
   const canPlan = !team || !!account?.rights.includes("read");
@@ -466,6 +479,7 @@ function App() {
     view,
     go,
     handoff,
+    cache,
     inventory: () => load({ id: 10, values: [""] }),
   };
   const [draft, edit] = useState(values);
@@ -716,8 +730,7 @@ function App() {
           {inSuite && <Workspace view={view} go={go} />}
           <div hidden={id !== 9}>
             <Tree
-              key={treeBase}
-              initial={treeBase}
+              controller={tree}
               take={(cidr) => load({ id: 10, values: [cidr] })}
               stage={
                 canPlan
@@ -954,6 +967,14 @@ function App() {
                             handoff.current?.stage(
                               values[0],
                               rows.slice(id === 1 ? 2 : 0),
+                              page && page.start + pageSize <= page.total
+                                ? {
+                                    base: values[0],
+                                    prefix: page.p,
+                                    next: page.start + pageSize,
+                                    total: page.total,
+                                  }
+                                : undefined,
                             )
                           }
                         >
@@ -961,9 +982,17 @@ function App() {
                         </button>
                       )}
                       <button
+                        disabled={
+                          !!error || draft.some((v, i) => v !== values[i])
+                        }
                         onClick={() => {
-                          selectBase(network(values[0]).cidr);
-                          go("tree");
+                          if (
+                            tree.current?.open(
+                              values[0],
+                              rows.slice(page ? 2 : 0).map((r) => r[1]),
+                            )
+                          )
+                            go("tree");
                         }}
                       >
                         {t("Subnetzbaum öffnen", "Open subnet tree")}

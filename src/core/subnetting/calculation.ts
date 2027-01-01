@@ -1,5 +1,5 @@
-import { network, prefix, type Net, type Rows } from "./address.ts";
-import { dimension, take } from "./allocation.ts";
+import { cover, network, prefix, type Net, type Rows } from "./address.ts";
+import { dimension, gaps, take } from "./allocation.ts";
 import { fmt, t } from "../../language.ts";
 export const pageSize = 256n;
 export function flsm(a: Net, target: string, first: string) {
@@ -25,26 +25,62 @@ export function flsm(a: Net, target: string, first: string) {
 }
 export function vlsm(base: string, requests: string): Rows {
   const a = network(base);
-  if (a.v6)
-    throw Error(
-      t("VLSM benötigt ein IPv4-Netz.", "VLSM requires an IPv4 network."),
-    );
   const free = [{ start: a.start, end: a.end }];
   return requests
     .trim()
     .split(/[\s,;]+/)
     .map((x) => {
-      if (!/^\d{1,10}$/.test(x) || Number(x) < 1)
+      if (!/^\/?\d{1,39}$/.test(x))
         throw Error(
-          t("Positive Hostzahlen eingeben.", "Enter positive host counts."),
+          t(
+            "Hostzahlen oder Präfixe mit / eingeben.",
+            "Enter host counts or prefixes starting with /.",
+          ),
         );
-      return Number(x);
+      const fixed = x.startsWith("/");
+      const count = BigInt(fixed ? x.slice(1) : x);
+      const { p } = dimension(a, fixed ? x : "h" + x, 0, false);
+      return { p, count, label: fixed ? "/" + p : fmt(count) + " Hosts" };
     })
-    .sort((a, b) => b - a)
-    .map((count) => [
-      fmt(count) + " Hosts",
-      take(free, a, dimension(a, "h" + count, 0, false).p, "First Fit"),
-    ]);
+    .sort(
+      (l, r) =>
+        l.p - r.p || (l.count > r.count ? -1 : l.count < r.count ? 1 : 0),
+    )
+    .map(({ p, label }) => [label, take(free, a, p, "First Fit")]);
+}
+
+export function treeLayout(base: string, blocks: string[]) {
+  const root = network(base);
+  const nets = blocks
+    .map((c) => network(c))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  const paths = new Set<string>();
+  for (const [i, n] of nets.entries()) {
+    if (
+      n.bits !== root.bits ||
+      n.start < root.start ||
+      n.end > root.end ||
+      n.n !== n.start ||
+      (i > 0 && nets[i - 1].end >= n.start)
+    )
+      throw Error(
+        t(
+          "Ungültige oder überlappende Teilnetze",
+          "Invalid or overlapping subnets",
+        ),
+      );
+    for (let p = n.p - 1; p >= root.p; p--) {
+      const shift = BigInt(n.bits - p);
+      const key = root.show((n.start >> shift) << shift) + "/" + p;
+      if (paths.has(key)) break;
+      paths.add(key);
+    }
+  }
+  return {
+    root: root.cidr,
+    branches: [...paths],
+    free: gaps(root, nets).flatMap((g) => cover(g.start, g.end, root.bits)),
+  };
 }
 export function split(cidr: string) {
   const a = network(cidr);

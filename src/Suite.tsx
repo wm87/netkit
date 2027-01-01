@@ -1,5 +1,6 @@
-import type { Navigation } from "./features/subnetting/Workspace";
-import { useState, useImperativeHandle } from "react";
+import { flsm, pageSize } from "./core/subnetting/calculation";
+import type { Navigation, Continuation } from "./features/subnetting/Workspace";
+import { useState, useEffect, useImperativeHandle } from "react";
 import {
   initial,
   design,
@@ -38,10 +39,21 @@ export function Suite({
     defaults = manage
       ? initial
       : { ...initial, tenant: user?.tenant ?? "", vrf: user?.vrf ?? "" };
-  const [startNumber, setStartNumber] = useState("1");
-  const [c, set] = useState(defaults),
-    [transferred, setTransferred] = useState(false),
-    [preview, show] = useState<ReturnType<typeof design>>(),
+  const [saved] = useState(() => navigation.cache.current);
+  const [startNumber, setStartNumber] = useState(() =>
+    saved ? String(BigInt(saved.config.offset || 0) + 1n) : "1",
+  );
+  const [original, restore] = useState<Config | undefined>(saved?.original);
+  const [dirty, mark] = useState(saved?.dirty ?? false),
+    [continuation, resume] = useState<Continuation | undefined>(
+      saved?.continuation,
+    );
+
+  const [c, set] = useState(saved?.config ?? defaults),
+    [transferred, setTransferred] = useState(saved?.transferred ?? false),
+    [preview, show] = useState<ReturnType<typeof design> | undefined>(
+      saved?.preview,
+    ),
     [message, warn] = useState(""),
     [comparison, compare] = useState<string[]>([]),
     [source, select] = useState<"draft" | "stored">("draft");
@@ -50,31 +62,65 @@ export function Suite({
     ids = new Set(stored.map((s) => s.id)),
     draft = preview?.result.filter((s) => !ids.has(s.id)) ?? [],
     all = [...stored, ...draft];
+  useEffect(() => {
+    navigation.cache.current = {
+      original,
+      config: c,
+      preview: draft.length ? preview : undefined,
+      dirty,
+      transferred,
+      continuation,
+    };
+  }, [
+    navigation.cache,
+    original,
+    c,
+    preview,
+    draft.length,
+    dirty,
+    transferred,
+    continuation,
+  ]);
+  function replaceDraft() {
+    return (
+      !draft.length ||
+      confirm(t("Aktuellen Entwurf ersetzen?", "Replace current draft?"))
+    );
+  }
+  function blocksToSegments(blocks: [string, string][]): Segment[] {
+    return blocks.map(([name, cidr]) => ({
+      id: crypto.randomUUID(),
+      site: c.site.trim() || defaults.site,
+      name,
+      cidr,
+      tenant: c.tenant,
+      vrf: c.vrf,
+      building: c.building,
+      floor: c.floor,
+      vlan: "",
+      gateway: "",
+      dns: "",
+      delegate: "",
+      hosts: [],
+      pools: [],
+      state: "pending",
+    }));
+  }
+  function demands(result: Segment[]) {
+    return result
+      .map((n) => {
+        const a = network(n.cidr);
+        return [n.name, a.v6 ? "" : "/" + a.p, a.v6 ? "/" + a.p : ""].join(";");
+      })
+      .join("\n");
+  }
   useImperativeHandle(navigation.handoff, () => ({
-    stage(base, blocks) {
-      if (
-        draft.length &&
-        !confirm(t("Aktuellen Entwurf ersetzen?", "Replace current draft?"))
-      )
-        return;
+    stage(base, blocks, more) {
+      if (!replaceDraft()) return;
       const a = network(base);
-      const result: Segment[] = blocks.map(([name, cidr]) => ({
-        id: crypto.randomUUID(),
-        site: c.site.trim() || defaults.site,
-        name,
-        cidr,
-        tenant: c.tenant,
-        vrf: c.vrf,
-        building: c.building,
-        floor: c.floor,
-        vlan: "",
-        gateway: "",
-        dns: "",
-        delegate: "",
-        hosts: [],
-        pools: [],
-        state: "pending",
-      }));
+      const result = blocksToSegments(blocks);
+      mark(false);
+      resume(more);
       setStartNumber("1");
       set({
         ...c,
@@ -86,15 +132,7 @@ export function Suite({
         offset: "0",
         family: a.v6 ? "IPv6" : "IPv4",
         [a.v6 ? "v6" : "v4"]: a.cidr,
-        lines: result
-          .map((n) =>
-            [
-              n.name,
-              a.v6 ? "" : "/" + network(n.cidr).p,
-              a.v6 ? "/" + network(n.cidr).p : "",
-            ].join(";"),
-          )
-          .join("\n"),
+        lines: demands(result),
       });
       setTransferred(true);
       show({ result, hierarchy: [], sizes: new Map(), total: 0n });
@@ -120,9 +158,9 @@ export function Suite({
   function update(p: Partial<Config>) {
     if (p.offset !== undefined)
       setStartNumber(p.offset === "" ? "" : String(BigInt(p.offset) + 1n));
+    if (!dirty && draft.length) restore(c);
     set({ ...c, ...p });
-    setTransferred(false);
-    show(undefined);
+    mark(!!draft.length);
     warn("");
     compare([]);
   }
@@ -182,13 +220,47 @@ export function Suite({
       }
     },
   );
+  function extend() {
+    if (!preview || dirty || !draft.length) return;
+    try {
+      if (continuation) {
+        const { base, prefix, next, total } = continuation;
+        const batch = flsm(network(base), String(prefix), String(next));
+        const result = [...draft, ...blocksToSegments(batch.rows.slice(2))];
+        set({ ...c, lines: demands(result) });
+        show({ ...preview, result });
+        resume(
+          next + pageSize <= total
+            ? { ...continuation, next: next + pageSize }
+            : undefined,
+        );
+      } else {
+        const config = { ...c, offset: String(BigInt(c.offset) + 4096n) };
+        const next = design(config, all);
+        const result = [...draft, ...next.result];
+        validate({ version: 1, nets: [...stored, ...result] });
+        set(config);
+        setStartNumber(String(BigInt(config.offset) + 1n));
+        show({
+          ...next,
+          result,
+          sizes: new Map([...preview.sizes, ...next.sizes]),
+        });
+      }
+      warn("");
+      compare([]);
+    } catch (e) {
+      warn((e as Error).message);
+    }
+  }
   function calculate() {
+    if (!replaceDraft()) return;
     warn("");
-    setTransferred(false);
-    show(undefined);
-    compare([]);
     try {
       const value = design(c, stored);
+      mark(false);
+      resume(undefined);
+      setTransferred(false);
       show(value);
       select("draft");
       compare(
@@ -249,7 +321,12 @@ export function Suite({
   async function load(file: File) {
     try {
       if (file.size > 128 * 1024 * 1024) throw Error("128 MiB");
-      const data = readExchange(JSON.parse(await file.text()), c.site);
+      const parsed = JSON.parse(await file.text());
+      const data = readExchange(parsed, c.site);
+      if (!data.nets.length || !replaceDraft()) return;
+      mark(false);
+      resume(undefined);
+      setTransferred(false);
       select("draft");
       show({
         result: data.nets.map((s) => ({
@@ -324,6 +401,14 @@ export function Suite({
       {view === "plan" && (
         <>
           <section>
+            {dirty && draft.length > 0 && (
+              <p role="status">
+                {t(
+                  "Eingaben geändert. Die bisherige Vorschau bleibt bis zur erfolgreichen Neuberechnung erhalten. Vor der Freigabe neu berechnen oder Eingaben zurücksetzen.",
+                  "Inputs changed. The previous preview is kept until recalculation succeeds. Recalculate or restore inputs before approval.",
+                )}
+              </p>
+            )}
             {transferred && draft.length > 0 && (
               <p role="status">
                 {t(
@@ -394,8 +479,8 @@ export function Suite({
             {!mixed && (
               <p>
                 {t(
-                  "Je Durchlauf bis zu 4.096 Blöcke pro Familie ab Startnummer. Für große Bereiche die erste VLAN-ID leeren.",
-                  "Up to 4,096 blocks per family from the start number. Clear the first VLAN ID for large ranges.",
+                  "Bis zu 4.096 Blöcke pro Familie je Schritt. Weitere Bereiche lassen sich anhängen. Für große Bereiche die erste VLAN-ID leeren.",
+                  "Up to 4,096 blocks per family per step. Append further ranges as needed. Clear the first VLAN ID for large ranges.",
                 )}
               </p>
             )}
@@ -457,6 +542,18 @@ export function Suite({
               <button className="run" onClick={calculate}>
                 {t("Plan berechnen", "Calculate plan")}
               </button>
+              {dirty && original && draft.length > 0 && (
+                <button
+                  onClick={() => {
+                    set(original);
+                    setStartNumber(String(BigInt(original.offset || 0) + 1n));
+                    mark(false);
+                    warn("");
+                  }}
+                >
+                  {t("Eingaben zurücksetzen", "Restore inputs")}
+                </button>
+              )}
               <button onClick={() => update(defaults)}>
                 {t("Beispiel laden", "Load example")}
               </button>
@@ -493,7 +590,13 @@ export function Suite({
                     ))}
                   </details>
                 ) : null}
-                {preview && preview.total > 4096n && (
+                {continuation && !dirty && (
+                  <button onClick={extend}>
+                    {t("FLSM anhängen ab Nr. ", "Append FLSM from no. ")}
+                    {String(continuation.next)} / {fmt(continuation.total)}
+                  </button>
+                )}
+                {!dirty && preview && preview.total > 4096n && (
                   <p>
                     {t(
                       "Gesamtbedarf je größter Familie",
@@ -516,14 +619,22 @@ export function Suite({
                       </button>
                     )}
                     {BigInt(c.offset) + 4096n < preview.total && (
-                      <button
-                        onClick={() =>
-                          update({ offset: String(BigInt(c.offset) + 4096n) })
-                        }
-                      >
-                        {t("Nächste Startnummer", "Next number")}{" "}
-                        {String(BigInt(c.offset) + 4097n)}
-                      </button>
+                      <>
+                        <button
+                          onClick={() =>
+                            update({ offset: String(BigInt(c.offset) + 4096n) })
+                          }
+                        >
+                          {t("Nächste Startnummer", "Next number")}
+                        </button>
+                        <button onClick={extend}>
+                          {t(
+                            "Bereich anhängen ab Nr.",
+                            "Append range from no.",
+                          )}{" "}
+                          {String(BigInt(c.offset) + 4097n)}
+                        </button>
+                      </>
                     )}
                   </p>
                 )}
@@ -536,8 +647,16 @@ export function Suite({
                     "Demand including growth / capacity · fixed prefixes show capacity only",
                   )}
                 </p>
+                {draft.length > 100 && (
+                  <p>
+                    {t(
+                      "Die Vorschau zeigt die ersten 100 Netze. Alle Netze stehen unter Dokumentation bereit.",
+                      "Preview shows the first 100 networks. All networks are available under Documentation.",
+                    )}
+                  </p>
+                )}
                 <div className="chips">
-                  {draft.map((s) => {
+                  {draft.slice(0, 100).map((s) => {
                     const d = preview?.sizes.get(s.id);
                     return (
                       <div className="need" key={s.id}>
@@ -567,14 +686,14 @@ export function Suite({
                 <div className="line">
                   <button
                     className="run"
-                    disabled={!writable || !!conflict}
+                    disabled={dirty || !writable || !!conflict}
                     onClick={() => save(all)}
                   >
                     {t("Freigabe beantragen", "Request approval")}
                   </button>
                   {manage && (
                     <button
-                      disabled={!writable || !!conflict}
+                      disabled={dirty || !writable || !!conflict}
                       onClick={() =>
                         save([
                           ...stored,
